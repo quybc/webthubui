@@ -1,0 +1,6 @@
+--- STARTING DIAGNOSIS ---
+Schema compatibility applied for orders table!
+Found Cart for User ID: 5
+Discount GIAMGIA10 exists: true
+Running createOrder...
+SUCCESS creating order! ID: 1

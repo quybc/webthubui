@@ -1,0 +1,66 @@
+{
+  "id": {
+    "type": "INTEGER",
+    "allowNull": false,
+    "defaultValue": "nextval(order_items_id_seq::regclass)",
+    "comment": null,
+    "special": [],
+    "primaryKey": true
+  },
+  "order_id": {
+    "type": "INTEGER",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "product_id": {
+    "type": "INTEGER",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "quantity": {
+    "type": "INTEGER",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "price_unit": {
+    "type": "NUMERIC",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "subtotal": {
+    "type": "NUMERIC",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "created_at": {
+    "type": "TIMESTAMP WITH TIME ZONE",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "updated_at": {
+    "type": "TIMESTAMP WITH TIME ZONE",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  }
+}

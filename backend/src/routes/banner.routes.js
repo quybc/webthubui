@@ -1,0 +1,56 @@
+const express = require("express");
+const path = require("path");
+const multer = require("multer");
+const env = require("../config/env");
+const bannerController = require("../controllers/banner.controller");
+const { authenticate } = require("../middlewares/auth.middleware");
+const authorizeRoles = require("../middlewares/role.middleware");
+const { ROLES } = require("../utils/constants");
+
+const router = express.Router();
+const MAX_BANNER_FILES = 5;
+const MAX_FILE_SIZE = 300 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+];
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, path.join(env.uploadDir, "banners"));
+  },
+  filename: (req, file, cb) => {
+    const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");
+    cb(null, `${Date.now()}_${safe}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: MAX_FILE_SIZE },
+  fileFilter: (req, file, cb) => {
+    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+      return cb(new Error("Định dạng tệp không hợp lệ. Chỉ chấp nhận JPEG/PNG/WebP/MP4/WebM/MOV"));
+    }
+    return cb(null, true);
+  },
+});
+
+router.get("/banners", bannerController.getPublicBanners);
+router.get("/banners/admin", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.getAdminBanners);
+router.post(
+  "/banners/upload",
+  authenticate,
+  authorizeRoles(ROLES.ADMIN),
+  upload.array("images", MAX_BANNER_FILES),
+  bannerController.uploadBanners,
+);
+router.put("/banners/:id", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.updateBanner);
+router.delete("/banners/:id", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.deleteBanner);
+
+module.exports = router;

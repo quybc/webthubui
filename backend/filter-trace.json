@@ -1,0 +1,77 @@
+{
+  "query": {
+    "brand_ids[]": "2"
+  },
+  "response": {
+    "items": [
+      {
+        "id": 3,
+        "name": "Chảo inox sâu đáy từ 28 cm AVA CW-TP001W",
+        "description": "Chảo inox nguyên khối sở hữu thiết kế hiện đại, độ dày thành chảo khoảng 1.74 mm chắc chắn, bền bỉ.\r\nKhả năng chịu nhiệt tối đa lên đến 180°C, dùng được trên bếp từ, bếp ga và bếp hồng ngoại, phù hợp với đa dạng gian bếp Việt.\r\nLòng chảo sâu, đường kính 28 cm thuận tiện chế biến các món chiên, xào dễ dàng.\r\nChảo inox sâu đáy từ 28 cm AVA CW-TP001W dạng đáy liền thân giữ nhiệt tốt, truyền nhiệt nhanh và tiết kiệm năng lượng.\r\nĐáy chảo làm từ vật liệu inox 430 tăng khả năng bắt từ, chống cong vênh khi đun ở nhiệt độ cao, giữ cho chảo ổn định trên mặt bếp.\r\nThành chảo cấu tạo 3 lớp inox 304 - nhôm - inox 430 tỏa nhiệt đều, giảm tình trạng cháy khét đồng thời an toàn cho sức khỏe người dùng.\r\nSản phẩm chảo inox đến từ thương hiệu AVA - Việt Nam, sản xuất tại Trung Quốc.",
+        "content": "sản phẩm rất tốt ",
+        "brand_id": 2,
+        "brand": "PNJ",
+        "category_id": 5,
+        "category": {
+          "id": 5,
+          "name": "Chảo Chống Dính",
+          "slug": "cho-chng-dnh"
+        },
+        "stock": 500,
+        "original_price": 110000,
+        "price": 96000,
+        "base_price": 120000,
+        "is_flash_sale": true,
+        "apply_for_wholesale": true,
+        "apply_for_retail": true,
+        "flash_sale_percent": 20,
+        "price_retail": 120000,
+        "price_wholesale": 110000,
+        "images": [
+          "/uploads/products/1773748624200_chao-inox-sau-day-tu-28cm-ava-cw-tp001w-1-638931884673603698-700x467.jpg",
+          "/uploads/products/1773748624201_chao-inox-sau-day-tu-28cm-ava-cw-tp001w-2-638931884683599441-700x467.jpg"
+        ],
+        "cover_image": "/uploads/products/1773748624200_chao-inox-sau-day-tu-28cm-ava-cw-tp001w-1-638931884673603698-700x467.jpg",
+        "is_active": true,
+        "created_at": "2026-03-17T11:57:04.211Z"
+      },
+      {
+        "id": 2,
+        "name": "Dầu gội CLEAR Men Cool Sport Bạc Hà ",
+        "description": "\r\n*Đến từ 3 lợi ích sản phẩm: sạch gàu ngứa, mồ hôi trên bề mặt da đầu và giúp kháng khuẩn. Theo kết quả kiểm nghiệm đối với vảy gàu nhìn thấy được và vi khuẩn thường thấy trên tóc và da đầu: E.Coli, S.Aureus, S.Capitis, khi dùng thường xuyên.\"\r\n\r\nSản xuất tại Việt Nam \r\nNgày sản xuất: Xem trên bao bì sản phẩm \r\nHạn sử dụng: 36 tháng kể từ ngày sản xuất \r\nThành phần: Xem trên bao bì sản phẩm \r\nHướng dẫn bảo quản: Nơi thoáng mát, tránh nhiệt độ cao và ánh nắng trực tiếp",
+        "content": "sản phẩm ok \r\n",
+        "brand_id": 2,
+        "brand": "PNJ",
+        "category_id": 3,
+        "category": {
+          "id": 3,
+          "name": "Dầu Gội ",
+          "slug": "dau-goi"
+        },
+        "stock": 100,
+        "original_price": 80000,
+        "price": 80000,
+        "base_price": 100000,
+        "is_flash_sale": true,
+        "apply_for_wholesale": true,
+        "apply_for_retail": true,
+        "flash_sale_percent": 20,
+        "price_retail": 100000,
+        "price_wholesale": 90000,
+        "images": [
+          "/uploads/products/1773746513721_116912108.avif",
+          "/uploads/products/1773746513721_116912106.avif"
+        ],
+        "cover_image": "/uploads/products/1773746513721_116912108.avif",
+        "is_active": true,
+        "created_at": "2026-03-17T11:21:53.734Z"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 20,
+      "total": 2,
+      "totalPages": 1
+    }
+  }
+}

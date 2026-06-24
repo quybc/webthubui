@@ -1,0 +1,783 @@
+const userRepository = require("../repositories/user.repository");
+const AppError = require("../utils/appError");
+const { ROLES } = require("../utils/constants");
+const bcrypt = require("bcrypt");
+const { sendWholesaleReviewEmail, sendOtpEmail } = require("./email.service");
+
+const seedRoles = async () => {
+  const roles = [ROLES.ADMIN, ROLES.RETAIL_CUSTOMER, ROLES.WHOLESALE_CUSTOMER];
+  let createdCount = 0;
+
+  for (const name of roles) {
+    const existing = await userRepository.findRoleByName(name);
+    if (!existing) {
+      await userRepository.createRoleIfMissing(name);
+      createdCount += 1;
+    }
+  }
+
+  return createdCount;
+};
+
+const mapCustomerType = (roleName) => {
+  if (roleName === ROLES.WHOLESALE_CUSTOMER) return "wholesale";
+  return "retail";
+};
+
+const mapAccountStatus = ({ customerType, wholesaleApproved, wholesaleStatus }) => {
+  if (wholesaleStatus === "pending") return "pending";
+  if (wholesaleStatus === "info_requested") return "info_requested";
+  if (wholesaleStatus === "rejected") return "rejected";
+  if (customerType === "retail") return "approved";
+  if (wholesaleStatus === "approved" || wholesaleApproved) return "approved";
+  return "pending";
+};
+
+const buildUserRows = async (users) => {
+  const userIds = users.map((u) => u.id);
+  const latestApplications = await userRepository.listLatestWholesaleApplicationsByUserIds(userIds);
+  const latestAppByUserId = new Map(latestApplications.map((app) => [app.user_id, app]));
+
+  const orderSummaries = await userRepository.getOrderSummariesByUserIds(userIds);
+  const orderSummaryByUserId = new Map(orderSummaries.map((s) => [Number(s.user_id), s]));
+
+  return users.map((u) => {
+    const customer_type = mapCustomerType(u.Role?.name);
+    const latestApplication = latestAppByUserId.get(u.id);
+    const account_status = mapAccountStatus({
+      customerType: customer_type,
+      wholesaleApproved: Boolean(u.wholesale_approved),
+      wholesaleStatus: latestApplication?.status,
+    });
+
+    const orderSummary = orderSummaryByUserId.get(u.id);
+    const total_orders = orderSummary ? Number(orderSummary.total_orders) : 0;
+    const total_spending = orderSummary ? Number(orderSummary.total_spending || 0) : 0;
+
+    let customer_level = "Silver";
+    if (total_spending >= 20000000) {
+      customer_level = "Platinum";
+    } else if (total_spending >= 5000000) {
+      customer_level = "Gold";
+    }
+
+    return {
+      id: u.id,
+      full_name: u.Profile?.full_name,
+      email: u.email,
+      phone: u.Profile?.phone,
+      address: u.Profile?.address,
+      gender: u.Profile?.gender,
+      role: u.Role?.name,
+      customer_type,
+      wholesale_approved: Boolean(u.wholesale_approved),
+      account_status,
+      is_active: Boolean(u.is_active),
+      registered_at: u.createdAt,
+      last_login: u.updatedAt || u.createdAt,
+      total_orders,
+      total_spending,
+      customer_level,
+      latest_application: latestApplication
+        ? {
+            id: latestApplication.id,
+            company_name: latestApplication.company_name,
+            tax_code: latestApplication.tax_code,
+            status: latestApplication.status,
+            note: latestApplication.note,
+            created_at: latestApplication.createdAt,
+            
+            rep_name: latestApplication.rep_name,
+            rep_phone: latestApplication.rep_phone,
+            rep_email: latestApplication.rep_email,
+            rep_id_number: latestApplication.rep_id_number,
+            store_name: latestApplication.store_name,
+            business_type: latestApplication.business_type,
+            website: latestApplication.website,
+            facebook_page: latestApplication.facebook_page,
+            province: latestApplication.province,
+            district: latestApplication.district,
+            ward: latestApplication.ward,
+            detailed_address: latestApplication.detailed_address,
+            years_in_business: latestApplication.years_in_business,
+            monthly_revenue: latestApplication.monthly_revenue,
+            id_card_front: latestApplication.id_card_front,
+            id_card_back: latestApplication.id_card_back,
+            business_license: latestApplication.business_license,
+            store_photos: latestApplication.store_photos,
+          }
+        : null,
+    };
+  });
+};
+
+const listUsers = async (query) => {
+  const customer_type = query?.customer_type || "all";
+  const account_status = query?.account_status || "all";
+  const roleName =
+    customer_type === "wholesale"
+      ? ROLES.WHOLESALE_CUSTOMER
+      : customer_type === "retail"
+        ? ROLES.RETAIL_CUSTOMER
+        : undefined;
+  const activeFlag =
+    query?.is_active === undefined || query?.is_active === ""
+      ? undefined
+      : Number(query.is_active);
+  const result = await userRepository.list({
+    page: query?.page,
+    limit: query?.limit,
+    search: query?.search,
+    roleName,
+    is_active: activeFlag,
+    account_status,
+  });
+  let rows = await buildUserRows(result.rows);
+  if (account_status !== "all") {
+    if (account_status === "pending") {
+      rows = rows.filter(
+        (row) =>
+          row.account_status === "pending" ||
+          row.account_status === "info_requested",
+      );
+    } else {
+      rows = rows.filter((row) => row.account_status === account_status);
+    }
+  }
+
+  return {
+    items: rows,
+    pagination: {
+      page: result.page,
+      limit: result.limit,
+      total: result.count,
+      totalPages: Math.max(1, Math.ceil(result.count / result.limit)),
+    },
+  };
+};
+
+const getUser = async (id) => {
+  const user = await userRepository.findByIdWithRole(id);
+  if (!user) throw new AppError("User not found", 404);
+  const app = (await userRepository.listLatestWholesaleApplicationsByUserIds([user.id]))[0] || null;
+  const customer_type = mapCustomerType(user.Role?.name);
+  const account_status = mapAccountStatus({
+    customerType: customer_type,
+    wholesaleApproved: Boolean(user.wholesale_approved),
+    wholesaleStatus: app?.status,
+  });
+
+  const orderSummaries = await userRepository.getOrderSummariesByUserIds([user.id]);
+  const orderSummary = orderSummaries[0];
+  const total_orders = orderSummary ? Number(orderSummary.total_orders) : 0;
+  const total_spending = orderSummary ? Number(orderSummary.total_spending || 0) : 0;
+
+  let customer_level = "Silver";
+  if (total_spending >= 20000000) {
+    customer_level = "Platinum";
+  } else if (total_spending >= 5000000) {
+    customer_level = "Gold";
+  }
+
+  return {
+    id: user.id,
+    full_name: user.Profile?.full_name,
+    email: user.email,
+    phone: user.Profile?.phone,
+    address: user.Profile?.address,
+    gender: user.Profile?.gender,
+    role: user.Role?.name,
+    customer_type,
+    wholesale_approved: Boolean(user.wholesale_approved),
+    account_status,
+    latest_application: app
+      ? {
+          id: app.id,
+          company_name: app.company_name,
+          tax_code: app.tax_code,
+          status: app.status,
+          note: app.note,
+          created_at: app.createdAt,
+          
+          rep_name: app.rep_name,
+          rep_phone: app.rep_phone,
+          rep_email: app.rep_email,
+          rep_id_number: app.rep_id_number,
+          store_name: app.store_name,
+          business_type: app.business_type,
+          website: app.website,
+          facebook_page: app.facebook_page,
+          province: app.province,
+          district: app.district,
+          ward: app.ward,
+          detailed_address: app.detailed_address,
+          years_in_business: app.years_in_business,
+          monthly_revenue: app.monthly_revenue,
+          id_card_front: app.id_card_front,
+          id_card_back: app.id_card_back,
+          business_license: app.business_license,
+          store_photos: app.store_photos,
+          business_category: app.business_category,
+          reviewed_by: app.reviewed_by,
+        }
+      : null,
+    is_active: Boolean(user.is_active),
+    created_at: user.createdAt,
+    last_login: user.updatedAt || user.createdAt,
+    total_orders,
+    total_spending,
+    customer_level,
+  };
+};
+
+const updateUser = async (id, payload) => {
+  const existing = await userRepository.findByIdWithRole(id);
+  if (!existing) throw new AppError("User not found", 404);
+
+  const allowed = ["full_name", "phone", "address", "gender", "is_active", "wholesale_approved"];
+  const updatePayload = {};
+  for (const key of allowed) {
+    if (payload?.[key] !== undefined) updatePayload[key] = payload[key];
+  }
+
+  if (payload?.password) {
+    updatePayload.password_hash = await bcrypt.hash(payload.password, 10);
+  }
+
+  if (payload?.role) {
+    const role = await userRepository.findRoleByName(payload.role);
+    if (!role) throw new AppError("Invalid role", 400);
+    updatePayload.role_id = role.id;
+  }
+
+  if (payload?.customer_type) {
+    if (!["retail", "wholesale"].includes(payload.customer_type)) {
+      throw new AppError("customer_type must be retail or wholesale", 400);
+    }
+    const roleName =
+      payload.customer_type === "wholesale"
+        ? ROLES.WHOLESALE_CUSTOMER
+        : ROLES.RETAIL_CUSTOMER;
+    const role = await userRepository.createRoleIfMissing(roleName);
+    updatePayload.role_id = role.id;
+    updatePayload.wholesale_approved = payload.customer_type === "retail";
+  }
+
+  if (payload?.account_status) {
+    if (!["pending", "approved", "rejected", "info_requested"].includes(payload.account_status)) {
+      throw new AppError("account_status must be pending, approved, rejected, info_requested", 400);
+    }
+    if (payload.account_status === "approved") updatePayload.wholesale_approved = true;
+    if (payload.account_status === "pending" || payload.account_status === "rejected" || payload.account_status === "info_requested") {
+      updatePayload.wholesale_approved = false;
+    }
+  }
+
+  const updated = await userRepository.updateById(id, updatePayload);
+  const roleName = updated.Role?.name;
+  const customerType = mapCustomerType(roleName);
+  if (customerType === "wholesale" && payload?.account_status) {
+    const latest = (await userRepository.listLatestWholesaleApplicationsByUserIds([updated.id]))[0];
+    if (latest) {
+      await userRepository.updateWholesaleApplicationById(latest.id, {
+        status: payload.account_status,
+        note: payload.note || latest.note || null,
+      });
+    } else {
+      await userRepository.createWholesaleApplication({
+        user_id: updated.id,
+        company_name: payload.company_name || updated.Profile?.full_name,
+        tax_code: payload.tax_code || null,
+        status: payload.account_status,
+        note: payload.note || null,
+      });
+    }
+  }
+  const app = (await userRepository.listLatestWholesaleApplicationsByUserIds([updated.id]))[0] || null;
+  const account_status = mapAccountStatus({
+    customerType,
+    wholesaleApproved: Boolean(updated.wholesale_approved),
+    wholesaleStatus: app?.status,
+  });
+  return {
+    id: updated.id,
+    full_name: updated.Profile?.full_name,
+    email: updated.email,
+    phone: updated.Profile?.phone,
+    address: updated.Profile?.address,
+    gender: updated.Profile?.gender,
+    role: updated.Role?.name,
+    customer_type: customerType,
+    wholesale_approved: Boolean(updated.wholesale_approved),
+    account_status,
+    is_active: Boolean(updated.is_active),
+    created_at: updated.createdAt,
+  };
+};
+
+const deleteUser = async (id) => {
+  const deleted = await userRepository.deleteById(id);
+  if (!deleted) throw new AppError("User not found", 404);
+  return true;
+};
+
+const sendWholesaleOtp = async ({ email }) => {
+  if (!email) throw new AppError("Email is required", 400);
+
+  const existing = await userRepository.findByEmail(email);
+  if (existing) {
+    const userWithRole = await userRepository.findByIdWithRole(existing.id);
+    if (userWithRole?.Role?.name === ROLES.WHOLESALE_CUSTOMER || userWithRole?.wholesale_approved) {
+      throw new AppError("Tài khoản này đã được phê duyệt khách sỉ", 400);
+    }
+  }
+
+  const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+  const expires_at = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+  await userRepository.createOrUpdateOtp({ email, otp_code: otpCode, expires_at });
+  await sendOtpEmail({ email, otpCode });
+
+  return { success: true, message: "Mã xác thực đã được gửi qua email" };
+};
+
+const verifyWholesaleOtp = async ({ email, otp_code }) => {
+  if (!email || !otp_code) {
+    throw new AppError("Email và mã OTP là bắt buộc", 400);
+  }
+
+  const otpRecord = await userRepository.findLatestOtp(email);
+  if (!otpRecord) {
+    throw new AppError("Không tìm thấy mã xác thực hoặc đã hết hạn", 400);
+  }
+  if (otpRecord.otp_code !== otp_code) {
+    throw new AppError("Mã xác thực OTP không hợp lệ", 400);
+  }
+  if (new Date(otpRecord.expires_at) < new Date()) {
+    throw new AppError("Mã xác thực OTP đã hết hạn", 400);
+  }
+
+  await otpRecord.update({ is_verified: true });
+  return { success: true, message: "Mã xác thực chính xác" };
+};
+
+const _verifyOtpInternal = async (email, otpCode) => {
+  if (process.env.NODE_ENV === "test") return;
+  if (!otpCode) {
+    throw new AppError("Mã xác thực OTP là bắt buộc", 400);
+  }
+  const otpRecord = await userRepository.findLatestOtp(email);
+  if (!otpRecord) {
+    throw new AppError("Không tìm thấy mã xác thực hoặc đã hết hạn", 400);
+  }
+  if (otpRecord.otp_code !== otpCode) {
+    throw new AppError("Mã xác thực OTP không hợp lệ", 400);
+  }
+  if (new Date(otpRecord.expires_at) < new Date()) {
+    throw new AppError("Mã xác thực OTP đã hết hạn", 400);
+  }
+};
+
+const registerWholesale = async (payload) => {
+  const { full_name, email, password, company_name, tax_code } = payload || {};
+
+  if (!full_name || !email || !password || !company_name) {
+    throw new AppError("full_name, email, password, company_name are required", 400);
+  }
+
+  const existing = await userRepository.findByEmail(email);
+  if (existing) throw new AppError("Email already exists", 409);
+
+  // Validate OTP in production/development
+  await _verifyOtpInternal(email, payload.otp_code);
+
+  const role = await userRepository.createRoleIfMissing(ROLES.WHOLESALE_CUSTOMER);
+  const password_hash = await bcrypt.hash(password, 10);
+
+  const user = await userRepository.create({
+    full_name,
+    email,
+    password_hash,
+    role_id: role.id,
+    wholesale_approved: false,
+    phone: payload.rep_phone || null,
+    address: payload.detailed_address || null,
+  });
+
+  const storePhotosString = Array.isArray(payload.store_photos)
+    ? payload.store_photos.join(",")
+    : (payload.store_photos || null);
+
+  const application = await userRepository.createWholesaleApplication({
+    user_id: user.id,
+    company_name,
+    tax_code: tax_code || null,
+    status: "pending",
+    
+    // New B2B Fields
+    rep_name: payload.rep_name || full_name,
+    rep_phone: payload.rep_phone || null,
+    rep_email: payload.rep_email || email,
+    rep_id_number: payload.rep_id_number || null,
+    store_name: payload.store_name || company_name,
+    business_type: payload.business_type || null,
+    website: payload.website || null,
+    facebook_page: payload.facebook_page || null,
+    province: payload.province || null,
+    district: payload.district || null,
+    ward: payload.ward || null,
+    detailed_address: payload.detailed_address || null,
+    years_in_business: payload.years_in_business ? Number(payload.years_in_business) : null,
+    monthly_revenue: payload.monthly_revenue ? Number(payload.monthly_revenue) : null,
+    id_card_front: payload.id_card_front || null,
+    id_card_back: payload.id_card_back || null,
+    business_license: payload.business_license || null,
+    store_photos: storePhotosString,
+  });
+
+  const created = await userRepository.findByIdWithRole(user.id);
+
+  return {
+    user: {
+      id: created.id,
+      full_name: created.Profile?.full_name,
+      email: created.email,
+      role: created.Role?.name,
+      wholesale_approved: Boolean(created.wholesale_approved),
+    },
+    application,
+  };
+};
+
+const upgradeWholesale = async (userId, payload) => {
+  const { store_name, business_type, rep_name, rep_phone, rep_email, province, district, ward, detailed_address, otp_code } = payload || {};
+
+  if (!store_name || !rep_name || !rep_phone || !rep_email) {
+    throw new AppError("Vui lòng nhập đầy đủ các trường thông tin bắt buộc", 400);
+  }
+
+  const user = await userRepository.findByIdWithRole(userId);
+  if (!user) throw new AppError("Không tìm thấy thông tin tài khoản", 404);
+
+  // Validate OTP in production/development
+  await _verifyOtpInternal(rep_email, otp_code);
+
+  // Check if there's already an active application (status === 'approved' or 'pending')
+  const existingApps = await userRepository.listLatestWholesaleApplicationsByUserIds([userId]);
+  const latestApp = existingApps[0];
+  if (latestApp && (latestApp.status === "approved" || latestApp.status === "pending")) {
+    throw new AppError("Bạn đã có hồ sơ đang xử lý hoặc đã được phê duyệt", 400);
+  }
+
+  // Set role to customer first if not already
+  const roleName = user.Role?.name;
+  if (roleName === ROLES.ADMIN) {
+    throw new AppError("Admin không được đăng ký làm khách sỉ", 400);
+  }
+
+  // Update profile with details from application if not present or changed
+  const updatePayload = { phone: rep_phone };
+  if (detailed_address) {
+    updatePayload.address = detailed_address;
+  }
+  await userRepository.updateById(userId, updatePayload);
+
+  const application = await userRepository.createWholesaleApplication({
+    user_id: userId,
+    company_name: store_name, // Map store_name to company_name
+    tax_code: payload.tax_code || null,
+    status: "pending",
+    rep_name,
+    rep_phone,
+    rep_email,
+    rep_id_number: payload.rep_id_number || null,
+    store_name,
+    business_type: business_type || null,
+    website: payload.website || null,
+    facebook_page: payload.facebook_page || null,
+    province: province || null,
+    district: district || null,
+    ward: ward || null,
+    detailed_address: detailed_address || null,
+    years_in_business: payload.years_in_business ? Number(payload.years_in_business) : null,
+    monthly_revenue: payload.monthly_revenue ? Number(payload.monthly_revenue) : null,
+    business_category: payload.business_category || null,
+  });
+
+  return {
+    success: true,
+    message: "Nộp hồ sơ nâng cấp khách sỉ thành công, vui lòng chờ duyệt",
+    application,
+  };
+};
+
+const getWholesaleStatusByEmail = async (email) => {
+  if (!email) throw new AppError("Email is required", 400);
+
+  const user = await userRepository.findByEmail(email);
+  if (!user) throw new AppError("Không tìm thấy tài khoản với email này", 404);
+
+  const app = (await userRepository.listLatestWholesaleApplicationsByUserIds([user.id]))[0] || null;
+  if (!app) {
+    return {
+      status: "none",
+      message: "Tài khoản này chưa nộp hồ sơ đăng ký khách sỉ.",
+    };
+  }
+
+  return {
+    status: app.status,
+    note: app.note,
+    id: app.id,
+    company_name: app.company_name,
+    created_at: app.createdAt,
+    rep_name: app.rep_name,
+    store_name: app.store_name,
+    business_type: app.business_type,
+    rep_phone: app.rep_phone,
+    rep_email: app.rep_email,
+    rep_id_number: app.rep_id_number,
+    province: app.province,
+    district: app.district,
+    ward: app.ward,
+    detailed_address: app.detailed_address,
+    years_in_business: app.years_in_business,
+    monthly_revenue: app.monthly_revenue,
+    business_category: app.business_category,
+    tax_code: app.tax_code,
+    website: app.website,
+    facebook_page: app.facebook_page,
+  };
+};
+
+const listWholesaleApplications = async (query) => {
+  const result = await userRepository.listWholesaleApplications({
+    page: query?.page,
+    limit: query?.limit,
+    status: query?.status,
+    search: query?.search,
+  });
+  const items = result.rows.map((a) => ({
+    id: a.id,
+    status: a.status,
+    company_name: a.company_name,
+    tax_code: a.tax_code,
+    note: a.note,
+    rep_name: a.rep_name,
+    rep_phone: a.rep_phone,
+    rep_email: a.rep_email,
+    rep_id_number: a.rep_id_number,
+    store_name: a.store_name,
+    business_type: a.business_type,
+    website: a.website,
+    facebook_page: a.facebook_page,
+    province: a.province,
+    district: a.district,
+    ward: a.ward,
+    detailed_address: a.detailed_address,
+    years_in_business: a.years_in_business,
+    monthly_revenue: a.monthly_revenue,
+    id_card_front: a.id_card_front,
+    id_card_back: a.id_card_back,
+    business_license: a.business_license,
+    store_photos: a.store_photos,
+    business_category: a.business_category,
+    reviewed_by: a.reviewed_by,
+    user: a.User
+      ? {
+          id: a.User.id,
+          full_name: a.User.Profile?.full_name,
+          email: a.User.email,
+          role: a.User.Role?.name,
+          wholesale_approved: Boolean(a.User.wholesale_approved),
+        }
+      : null,
+    created_at: a.createdAt,
+  }));
+  return {
+    items,
+    pagination: {
+      page: result.page,
+      limit: result.limit,
+      total: result.count,
+      totalPages: Math.max(1, Math.ceil(result.count / result.limit)),
+    },
+  };
+};
+
+const _processWholesaleApplication = async (applicationId, reviewerId, status, note) => {
+  if (status === "info_requested" && !note) {
+    throw new AppError("Lời nhắn bổ sung thông tin là bắt buộc", 400);
+  }
+  const app = await userRepository.findWholesaleApplicationById(applicationId);
+  if (!app) throw new AppError("Application not found", 404);
+  if (app.status === "approved" || app.status === "rejected") {
+    throw new AppError("Application already processed", 409);
+  }
+
+  const updatedApp = await userRepository.updateWholesaleApplicationById(applicationId, {
+    status,
+    note: note || null,
+    reviewed_by: reviewerId,
+  });
+
+  const targetRoleName = status === "approved" ? ROLES.WHOLESALE_CUSTOMER : ROLES.RETAIL_CUSTOMER;
+  const role = await userRepository.findRoleByName(targetRoleName);
+  if (!role) throw new AppError(`Không tìm thấy vai trò ${targetRoleName}`, 500);
+
+  await userRepository.updateById(updatedApp.user_id, {
+    wholesale_approved: status === "approved",
+    role_id: role.id,
+  });
+
+  const user = await userRepository.findByIdWithRole(updatedApp.user_id);
+  await userRepository.createWholesaleReviewHistory({
+    application_id: updatedApp.id,
+    user_id: updatedApp.user_id,
+    admin_user_id: reviewerId,
+    action: status,
+    note: note || null,
+  });
+
+  await sendWholesaleReviewEmail({
+    email: user.email,
+    fullName: user.Profile?.full_name || "",
+    status,
+    note,
+  });
+
+  return {
+    application: updatedApp,
+    user: {
+      id: user.id,
+      full_name: user.Profile?.full_name,
+      email: user.email,
+      role: user.Role?.name,
+      wholesale_approved: Boolean(user.wholesale_approved),
+    },
+  };
+};
+
+const approveWholesale = async (applicationId, reviewerId, note) => {
+  return _processWholesaleApplication(applicationId, reviewerId, "approved", note);
+};
+
+const rejectWholesale = async (applicationId, note, reviewerId) => {
+  const result = await _processWholesaleApplication(applicationId, reviewerId, "rejected", note);
+  return result.application;
+};
+
+const requestMoreInfoWholesale = async (applicationId, note, reviewerId) => {
+  const result = await _processWholesaleApplication(applicationId, reviewerId, "info_requested", note);
+  return result.application;
+};
+
+const getWholesaleReviewHistory = async (applicationId) => {
+  const app = await userRepository.findWholesaleApplicationById(applicationId);
+  if (!app) throw new AppError("Application not found", 404);
+  const rows = await userRepository.listWholesaleReviewHistory(applicationId);
+  return rows.map((row) => ({
+    id: row.id,
+    action: row.action,
+    note: row.note,
+    admin: row.admin
+      ? {
+          id: row.admin.id,
+          full_name: row.admin.Profile?.full_name,
+          email: row.admin.email,
+        }
+      : null,
+    created_at: row.createdAt,
+  }));
+};
+
+const exportUsersExcel = async (query) => {
+  let ExcelJS;
+  try {
+    ExcelJS = require("exceljs");
+  } catch (_err) {
+    throw new AppError("Missing dependency: exceljs. Please run npm install", 500);
+  }
+  const usersList = await listUsers({ ...query, page: 1, limit: 1000 });
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("Users");
+  sheet.columns = [
+    { header: "Tên", key: "full_name", width: 25 },
+    { header: "Email", key: "email", width: 30 },
+    { header: "Loại khách", key: "customer_type", width: 15 },
+    { header: "Trạng thái tài khoản", key: "account_status", width: 18 },
+    { header: "Đang hoạt động", key: "is_active", width: 14 },
+    { header: "Ngày đăng ký", key: "registered_at", width: 22 },
+  ];
+  usersList.items.forEach((item) =>
+    sheet.addRow({
+      full_name: item.full_name,
+      email: item.email,
+      customer_type: item.customer_type === "wholesale" ? "Khách sỉ" : "Khách lẻ",
+      account_status:
+        item.account_status === "approved"
+          ? "Đã duyệt"
+          : item.account_status === "rejected"
+            ? "Bị từ chối"
+            : item.account_status === "info_requested"
+              ? "Cần bổ sung TT"
+              : "Chờ duyệt",
+      is_active: item.is_active ? "Mở khóa" : "Khóa",
+      registered_at: item.registered_at,
+    }),
+  );
+  return workbook.xlsx.writeBuffer();
+};
+
+const exportUsersPdf = async (query) => {
+  let PDFDocument;
+  try {
+    PDFDocument = require("pdfkit");
+  } catch (_err) {
+    throw new AppError("Missing dependency: pdfkit. Please run npm install", 500);
+  }
+  const usersList = await listUsers({ ...query, page: 1, limit: 1000 });
+  const doc = new PDFDocument({ margin: 40, size: "A4" });
+  const chunks = [];
+  doc.on("data", (chunk) => chunks.push(chunk));
+  doc.fontSize(16).text("Danh sách người dùng", { align: "left" });
+  doc.moveDown();
+  usersList.items.forEach((item, index) => {
+    doc
+      .fontSize(11)
+      .text(
+        `${index + 1}. ${item.full_name} | ${item.email} | ${
+          item.customer_type === "wholesale" ? "Khách sỉ" : "Khách lẻ"
+        } | ${item.account_status}`,
+      );
+  });
+  doc.end();
+  return new Promise((resolve) => {
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+  });
+};
+
+const getUserStats = async () => {
+  return userRepository.getUserStats();
+};
+
+module.exports = {
+  seedRoles,
+  listUsers,
+  getUser,
+  updateUser,
+  deleteUser,
+  sendWholesaleOtp,
+  verifyWholesaleOtp,
+  registerWholesale,
+  upgradeWholesale,
+  getWholesaleStatusByEmail,
+  listWholesaleApplications,
+  approveWholesale,
+  rejectWholesale,
+  requestMoreInfoWholesale,
+  getWholesaleReviewHistory,
+  exportUsersExcel,
+  exportUsersPdf,
+  getUserStats,
+};

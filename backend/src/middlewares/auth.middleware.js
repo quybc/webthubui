@@ -1,0 +1,62 @@
+const jwt = require("jsonwebtoken");
+const env = require("../config/env");
+const userRepository = require("../repositories/user.repository");
+const AppError = require("../utils/appError");
+
+const parseBearerToken = (req) => {
+  const header = req.headers.authorization;
+  if (!header) return null;
+  const [type, token] = header.split(" ");
+  if (type !== "Bearer" || !token) return null;
+  return token;
+};
+
+const authenticate = async (req, res, next) => {
+  try {
+    const token = parseBearerToken(req);
+    if (!token) return next(new AppError("Unauthorized", 401));
+
+    const payload = jwt.verify(token, env.jwt.secret);
+    const user = await userRepository.findByIdWithRole(payload.sub);
+    if (!user || !user.is_active) return next(new AppError("Unauthorized", 401));
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      role: user.Role?.name,
+      wholesaleApproved: Boolean(user.wholesale_approved),
+    };
+
+    return next();
+  } catch (err) {
+    return next(new AppError("Unauthorized", 401));
+  }
+};
+
+const optionalAuthenticate = async (req, res, next) => {
+  try {
+    const token = parseBearerToken(req);
+    if (!token) return next();
+
+    const payload = jwt.verify(token, env.jwt.secret);
+    const user = await userRepository.findByIdWithRole(payload.sub);
+    if (!user || !user.is_active) return next();
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      role: user.Role?.name,
+      wholesaleApproved: Boolean(user.wholesale_approved),
+    };
+
+    return next();
+  } catch (err) {
+    return next();
+  }
+};
+
+module.exports = {
+  authenticate,
+  optionalAuthenticate,
+};
+

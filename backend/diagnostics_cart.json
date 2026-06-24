@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "id": 5,
+      "product_id": 2,
+      "name": "Dầu gội CLEAR Men Cool Sport Bạc Hà ",
+      "brand": "",
+      "image": "/uploads/products/1773746513721_116912108.avif",
+      "price_retail": 100000,
+      "price_wholesale": 90000,
+      "item_price": 80000,
+      "is_flash_sale": true,
+      "flash_sale_percent": 20,
+      "apply_for_wholesale": true,
+      "apply_for_retail": true,
+      "quantity": 7,
+      "subtotal": 560000,
+      "is_wholesale_price": false,
+      "stock": 100,
+      "category": {
+        "id": 3,
+        "name": "Dầu Gội "
+      }
+    }
+  ],
+  "total_amount": 560000,
+  "item_count": 7
+}

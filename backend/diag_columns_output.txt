@@ -1,0 +1,64 @@
+{
+  "id": {
+    "type": "INTEGER",
+    "allowNull": false,
+    "defaultValue": "nextval(orders_id_seq::regclass)",
+    "comment": null,
+    "special": [],
+    "primaryKey": true
+  },
+  "user_id": {
+    "type": "INTEGER",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "status": {
+    "type": "USER-DEFINED",
+    "allowNull": false,
+    "defaultValue": "pending",
+    "comment": null,
+    "special": [
+      "pending",
+      "confirmed",
+      "shipping",
+      "completed",
+      "cancelled"
+    ],
+    "primaryKey": false
+  },
+  "total_amount": {
+    "type": "NUMERIC",
+    "allowNull": false,
+    "defaultValue": "0",
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "shipping_address": {
+    "type": "CHARACTER VARYING(255)",
+    "allowNull": true,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "created_at": {
+    "type": "TIMESTAMP WITH TIME ZONE",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  },
+  "updated_at": {
+    "type": "TIMESTAMP WITH TIME ZONE",
+    "allowNull": false,
+    "defaultValue": null,
+    "comment": null,
+    "special": [],
+    "primaryKey": false
+  }
+}

@@ -1,0 +1,10 @@
+const ROLES = {
+  ADMIN: "ADMIN",
+  RETAIL_CUSTOMER: "RETAIL_CUSTOMER",
+  WHOLESALE_CUSTOMER: "WHOLESALE_CUSTOMER",
+};
+
+module.exports = {
+  ROLES,
+};
+
