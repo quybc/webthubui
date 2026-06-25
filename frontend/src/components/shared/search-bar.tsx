@@ -109,7 +109,7 @@ export default function SearchBar({
               {results.map((product) => (
                 <Link
                   key={product.id}
-                  href={`/products/${product.id}-${product.slug}`}
+                  href={`/products/${product.slug}`}
                   onClick={() => setIsOpen(false)}
                   className="flex items-center gap-3 rounded-lg p-2 transition hover:bg-neutral-50"
                 >

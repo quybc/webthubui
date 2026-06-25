@@ -4,8 +4,7 @@ import Image from "next/image";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import ProductSlider from "@/components/shared/product-slider";
 import {
-  extractProductIdFromSlug,
-  getPublicProductById,
+  getPublicProductBySlugOrId,
   listPublicProducts,
 } from "@/features/product/api/product.api";
 import { resolveProductPrice } from "@/lib/product-pricing";
@@ -23,26 +22,11 @@ export default async function ProductDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const productId = extractProductIdFromSlug(slug);
   const cookieStore = await cookies();
   const role = cookieStore.get("auth_role")?.value || "";
   const wholesaleApproved = cookieStore.get("auth_wholesale_approved")?.value === "1";
 
-  if (!productId) {
-    return (
-      <main className="container-shop space-y-6 py-6">
-        <Breadcrumb items={[{ label: "Trang chủ", href: "/" }, { label: "Sản phẩm", href: "/products" }, { label: "Lỗi dữ liệu" }]} />
-        <section className="rounded-lg border border-border bg-white p-6 shadow-sm">
-          <h1 className="text-2xl font-bold text-foreground">Không thể tải chi tiết sản phẩm</h1>
-          <p className="mt-2 text-sm text-neutral-600">
-            ID sản phẩm không hợp lệ. Vui lòng quay lại danh sách sản phẩm và chọn lại sản phẩm.
-          </p>
-        </section>
-      </main>
-    );
-  }
-
-  const { product, message } = await getPublicProductById(productId);
+  const { product, message } = await getPublicProductBySlugOrId(slug);
   if (!product) {
     return (
       <main className="container-shop space-y-6 py-6">

@@ -5,6 +5,19 @@ const { ROLES } = require("../utils/constants");
 const logger = require("../utils/logger");
 const MAX_PRODUCT_IMAGES = 5;
 
+const toSlug = (text) => {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+};
+
 const parseImages = (imagesText) => {
   if (!imagesText) return [];
   try {
@@ -82,6 +95,7 @@ const toProductResponse = (product, requester) => {
   return {
     id: product.id,
     name: product.name,
+    slug: product.slug || toSlug(product.name),
     sku: product.sku || null,
     variants: product.variants || null,
     description: product.description,
@@ -199,20 +213,33 @@ const listProducts = async (query, requester) => {
   };
 };
 
-const getProduct = async (id, requester) => {
+const getProduct = async (slugOrId, requester) => {
   logger.info("product.service.getProduct.start", {
-    id,
+    slugOrId,
     requesterRole: requester?.role || null,
   });
-  const parsedId = parseProductId(id);
-  logger.info("product.service.getProduct.id.validated", { id: parsedId });
-  const product = await productRepository.findById(parsedId);
+
+  const raw = String(slugOrId ?? "").trim();
+  if (!raw) throw new AppError("Product id is required", 400);
+
+  let product;
+  const isInteger = /^\d+$/.test(raw);
+  if (isInteger) {
+    const parsedId = Number(raw);
+    product = await productRepository.findById(parsedId);
+  }
+
   if (!product) {
-    logger.info("product.service.getProduct.notFound", { id: parsedId });
+    product = await productRepository.findBySlug(raw);
+  }
+
+  if (!product) {
+    logger.info("product.service.getProduct.notFound", { slugOrId });
     throw new AppError("Product not found", 404);
   }
+
   if (!product.is_active && requester?.role !== ROLES.ADMIN) {
-    logger.info("product.service.getProduct.hidden", { id: parsedId });
+    logger.info("product.service.getProduct.hidden", { id: product.id });
     throw new AppError("Product not found", 404);
   }
 
@@ -224,7 +251,7 @@ const getProduct = async (id, requester) => {
 
   const response = toProductResponse(product, requester);
   logger.info("product.service.getProduct.success", {
-    id: parsedId,
+    id: product.id,
     hasCategory: Boolean(response.category),
   });
   return response;
@@ -278,8 +305,11 @@ const createProduct = async (payload) => {
     ? images[coverImageIndex !== null ? coverImageIndex : 0]
     : null;
 
+  const slug = toSlug(payload.name);
+
   return productRepository.create({
     name: payload.name,
+    slug,
     sku: payload.sku || null,
     variants: payload.variants || null,
     description: payload.description || null,
@@ -381,8 +411,12 @@ const updateProduct = async (id, payload) => {
     throw new AppError("flash_sale_percent must be between 1 and 100", 400);
   }
 
+  const nextName = payload?.name ?? existing.name;
+  const nextSlug = payload?.name ? toSlug(payload.name) : existing.slug;
+
   const updated = await productRepository.updateById(id, {
-    name: payload?.name ?? existing.name,
+    name: nextName,
+    slug: nextSlug,
     sku: payload?.sku !== undefined ? (payload.sku || null) : existing.sku,
     variants: payload?.variants !== undefined ? (payload.variants || null) : existing.variants,
     description: payload?.description ?? existing.description,

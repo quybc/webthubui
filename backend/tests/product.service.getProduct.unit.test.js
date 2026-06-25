@@ -10,9 +10,13 @@ const productRepository = require("../src/repositories/product.repository");
 const productService = require("../src/services/product.service");
 
 const originalFindById = productRepository.findById;
+const originalFindBySlug = productRepository.findBySlug;
+const originalGetProductOrderStats = productRepository.getProductOrderStats;
 
 test.afterEach(() => {
   productRepository.findById = originalFindById;
+  productRepository.findBySlug = originalFindBySlug;
+  productRepository.getProductOrderStats = originalGetProductOrderStats;
 });
 
 const createProductRecord = () => ({
@@ -56,6 +60,7 @@ test("service getProduct trả lỗi khi id rỗng", async () => {
 
 test("service getProduct trả lỗi khi không tìm thấy sản phẩm", async () => {
   productRepository.findById = async () => null;
+  productRepository.findBySlug = async () => null;
 
   await assert.rejects(async () => productService.getProduct("999", null), {
     message: "Product not found",
@@ -65,6 +70,8 @@ test("service getProduct trả lỗi khi không tìm thấy sản phẩm", async
 
 test("service getProduct trả dữ liệu khi sản phẩm tồn tại", async () => {
   productRepository.findById = async () => createProductRecord();
+  productRepository.findBySlug = async () => null;
+  productRepository.getProductOrderStats = async () => [];
 
   const data = await productService.getProduct("5", null);
 

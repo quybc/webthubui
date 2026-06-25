@@ -175,7 +175,7 @@ export default function AdminDashboard() {
   >(
     "overview",
   );
-  const [settingsTab, setSettingsTab] = useState<"banners" | "notifications">("banners");
+  const [settingsTab, setSettingsTab] = useState<"banners" | "notifications" | "reviews" | "theme" | "footer">("banners");
 
   const [productPage, setProductPage] = useState(1);
   const [productSearch, setProductSearch] = useState("");
@@ -896,7 +896,7 @@ export default function AdminDashboard() {
 
           {activeMenu === "settings" ? (
             <div className="space-y-4">
-              <div className="flex border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-2">
+              <div className="flex flex-wrap border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-2 gap-1">
                 <button
                   type="button"
                   onClick={() => setSettingsTab("banners")}
@@ -917,11 +917,48 @@ export default function AdminDashboard() {
                       : "border-transparent text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  Cài đặt thông báo popup
+                  Popup & Khuyến mãi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsTab("reviews")}
+                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                    settingsTab === "reviews"
+                      ? "border-[#1f6a52] text-[#1f6a52]"
+                      : "border-transparent text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  Đánh giá khách hàng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsTab("theme")}
+                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                    settingsTab === "theme"
+                      ? "border-[#1f6a52] text-[#1f6a52]"
+                      : "border-transparent text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  Giao diện & Favicon
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsTab("footer")}
+                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                    settingsTab === "footer"
+                      ? "border-[#1f6a52] text-[#1f6a52]"
+                      : "border-transparent text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  Cấu hình Footer
                 </button>
               </div>
               <div>
-                {settingsTab === "banners" ? <BannerManager /> : <SystemSettingManager />}
+                {settingsTab === "banners" ? (
+                  <BannerManager />
+                ) : (
+                  <SystemSettingManager activeTab={settingsTab} />
+                )}
               </div>
             </div>
           ) : null}

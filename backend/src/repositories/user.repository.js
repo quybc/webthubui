@@ -15,6 +15,19 @@ const findByEmail = async (email) => {
   return User.findOne({ where: { email } });
 };
 
+const findByPhone = async (phone) => {
+  if (!phone) return null;
+  return User.findOne({
+    include: [
+      {
+        model: Profile,
+        where: { phone },
+        required: true,
+      },
+    ],
+  });
+};
+
 const findById = async (id) => {
   return User.findByPk(id, { include: [{ model: Profile }] });
 };
@@ -276,6 +289,7 @@ module.exports = {
   findRoleByName,
   createRoleIfMissing,
   findByEmail,
+  findByPhone,
   findById,
   findByIdWithRole,
   create,

@@ -402,6 +402,15 @@ export const generateAiReviews = async (count: number): Promise<any[]> => {
   return unwrap(res.data);
 };
 
+export const uploadFavicon = async (file: File): Promise<{ url: string }> => {
+  const fd = new FormData();
+  fd.append("favicon", file);
+  const res = await api.post<ApiResponse<{ url: string }>>("/api/admin/settings/upload-favicon", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return unwrap(res.data);
+};
+
 export const getAdminDashboardStats = async (): Promise<AdminDashboardStats> => {
   const res = await api.get<ApiResponse<AdminDashboardStats>>("/api/admin/dashboard-stats");
   return unwrap(res.data);

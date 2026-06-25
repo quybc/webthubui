@@ -148,8 +148,8 @@ export const listPublicProducts = async (query: {
   };
 };
 
-export const getPublicProductById = async (id: number) => {
-  const res = await fetch(`${apiBaseUrl}/api/products/${id}`, {
+export const getPublicProductBySlugOrId = async (slugOrId: string | number) => {
+  const res = await fetch(`${apiBaseUrl}/api/products/${slugOrId}`, {
     cache: "no-store",
   });
   if (!res.ok) {

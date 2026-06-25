@@ -73,3 +73,48 @@ export const registerCustomer = async (payload: RegisterPayload) => {
     throw error;
   }
 };
+
+export type ResetPasswordPayload = {
+  email: string;
+  otp_code: string;
+  new_password: string;
+};
+
+export const forgotPassword = async (email: string) => {
+  try {
+    const res = await api.post<ApiResponse<any>>("/api/auth/forgot-password", { email });
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.message) {
+      throw new Error(error.response.data.message);
+    }
+    throw error;
+  }
+};
+
+export const verifyResetOtp = async (payload: { email: string; otp_code: string }) => {
+  try {
+    const res = await api.post<ApiResponse<any>>("/api/auth/verify-reset-otp", payload);
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.message) {
+      throw new Error(error.response.data.message);
+    }
+    throw error;
+  }
+};
+
+export const resetPassword = async (payload: ResetPasswordPayload) => {
+  try {
+    const res = await api.post<ApiResponse<any>>("/api/auth/reset-password", payload);
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.message) {
+      throw new Error(error.response.data.message);
+    }
+    throw error;
+  }
+};

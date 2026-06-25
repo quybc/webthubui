@@ -327,6 +327,54 @@ export default function ProductManagementPanel() {
     return roots;
   }, [categories]);
 
+  // Group leaf categories by parent path for optgroup display
+  const groupedCategories = useMemo(() => {
+    const groups: { [parentPath: string]: AdminCategory[] } = {};
+    
+    // Find all leaf categories (categories that are not parents of any other active category)
+    const leafCategories = categories.filter(
+      (c) => !categories.some((other) => other.parent_id === c.id)
+    );
+
+    leafCategories.forEach((leaf) => {
+      // Build parent path
+      const pathParts: string[] = [];
+      let currentParentId = leaf.parent_id;
+      
+      while (currentParentId) {
+        const parent = categories.find((c) => c.id === currentParentId);
+        if (parent) {
+          pathParts.unshift(parent.name.trim());
+          currentParentId = parent.parent_id;
+        } else {
+          break;
+        }
+      }
+      
+      const pathKey = pathParts.join(" > ") || "Danh mục chính";
+      if (!groups[pathKey]) {
+        groups[pathKey] = [];
+      }
+      groups[pathKey].push({
+        ...leaf,
+        name: leaf.name.trim()
+      });
+    });
+
+    const sortedGroups: typeof groups = {};
+    const keys = Object.keys(groups).sort((a, b) => {
+      if (a === "Danh mục chính") return -1;
+      if (b === "Danh mục chính") return 1;
+      return a.localeCompare(b, "vi");
+    });
+    
+    keys.forEach((key) => {
+      sortedGroups[key] = groups[key].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    });
+
+    return sortedGroups;
+  }, [categories]);
+
   // Select All handler
   const handleSelectAllCategories = () => {
     setSelectedCategoryIds([]);
@@ -1324,10 +1372,14 @@ export default function ProductManagementPanel() {
                           className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
                         >
                           <option value={0}>Chọn danh mục</option>
-                          {categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
+                          {Object.entries(groupedCategories).map(([groupLabel, items]) => (
+                            <optgroup key={groupLabel} label={groupLabel}>
+                              {items.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </optgroup>
                           ))}
                         </select>
                         {productForm.formState.errors.category_id && (

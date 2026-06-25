@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getSystemSettings, updateSystemSettings, generateAiReviews } from "../api/admin.api";
-import { Save, Bell, AlertCircle, Sparkles, MessageSquare, RefreshCw, Plus, Trash2 } from "lucide-react";
+import { getSystemSettings, updateSystemSettings, generateAiReviews, uploadFavicon } from "../api/admin.api";
+import { Save, Bell, AlertCircle, Sparkles, MessageSquare, RefreshCw, Plus, Trash2, UploadCloud, Globe, Link } from "lucide-react";
 
-export default function SystemSettingManager() {
+export default function SystemSettingManager({ activeTab }: { activeTab: "notifications" | "reviews" | "theme" | "footer" }) {
   const qc = useQueryClient();
   const [enabled, setEnabled] = useState(false);
   const [content, setContent] = useState("");
@@ -20,6 +20,23 @@ export default function SystemSettingManager() {
   const [freeshipSubtitle, setFreeshipSubtitle] = useState("Đơn từ 399.000đ - Áp dụng cho tất cả ngành hàng.");
   const [freeshipEnabled, setFreeshipEnabled] = useState(true);
   const [primaryColor, setPrimaryColor] = useState("#1f6a52");
+
+  // Footer & Favicon settings
+  const [footerColaTitle, setFooterColaTitle] = useState("SHOP THU BÙI");
+  const [footerColaDesc, setFooterColaDesc] = useState("Chuyên mỹ phẩm và đồ gia dụng chính hãng, ưu đãi mỗi ngày.");
+  const [footerColaBadges, setFooterColaBadges] = useState("Chính hãng, Freeship, Đổi trả 7 ngày");
+  const [footerColbTitle, setFooterColbTitle] = useState("Chính sách");
+  const [footerColbContent, setFooterColbContent] = useState("Chính sách đổi trả\nChính sách vận chuyển\nChính sách bảo mật");
+  const [footerColcTitle, setFooterColcTitle] = useState("Liên hệ");
+  const [footerColcContent, setFooterColcContent] = useState("Hotline: 0900 123 456\nEmail: hello@shopthubui.vn\nĐịa chỉ: TP. Hồ Chí Minh");
+  const [footerColdTitle, setFooterColdTitle] = useState("Mạng xã hội");
+  const [socialFbLink, setSocialFbLink] = useState("");
+  const [socialIgLink, setSocialIgLink] = useState("");
+  const [socialTtLink, setSocialTtLink] = useState("");
+  const [socialZlLink, setSocialZlLink] = useState("");
+  const [footerCopyright, setFooterCopyright] = useState("© {year} SHOP THU BÙI. All rights reserved.");
+  const [faviconUrl, setFaviconUrl] = useState("");
+  const [uploadingFavicon, setUploadingFavicon] = useState(false);
 
   const { data: settings, isLoading, error } = useQuery({
     queryKey: ["admin-system-settings"],
@@ -36,6 +53,22 @@ export default function SystemSettingManager() {
       setFreeshipSubtitle(settings.FREESHIP_SUBTITLE || "Đơn từ 399.000đ - Áp dụng cho tất cả ngành hàng.");
       setFreeshipEnabled(settings.FREESHIP_ENABLED !== "false");
       setPrimaryColor(settings.THEME_PRIMARY_COLOR || "#1f6a52");
+
+      // Footer & Favicon settings
+      if (settings.FOOTER_COLA_TITLE !== undefined) setFooterColaTitle(settings.FOOTER_COLA_TITLE);
+      if (settings.FOOTER_COLA_DESC !== undefined) setFooterColaDesc(settings.FOOTER_COLA_DESC);
+      if (settings.FOOTER_COLA_BADGES !== undefined) setFooterColaBadges(settings.FOOTER_COLA_BADGES);
+      if (settings.FOOTER_COLB_TITLE !== undefined) setFooterColbTitle(settings.FOOTER_COLB_TITLE);
+      if (settings.FOOTER_COLB_CONTENT !== undefined) setFooterColbContent(settings.FOOTER_COLB_CONTENT);
+      if (settings.FOOTER_COLC_TITLE !== undefined) setFooterColcTitle(settings.FOOTER_COLC_TITLE);
+      if (settings.FOOTER_COLC_CONTENT !== undefined) setFooterColcContent(settings.FOOTER_COLC_CONTENT);
+      if (settings.FOOTER_COLD_TITLE !== undefined) setFooterColdTitle(settings.FOOTER_COLD_TITLE);
+      if (settings.SOCIAL_FB_LINK !== undefined) setSocialFbLink(settings.SOCIAL_FB_LINK);
+      if (settings.SOCIAL_IG_LINK !== undefined) setSocialIgLink(settings.SOCIAL_IG_LINK);
+      if (settings.SOCIAL_TT_LINK !== undefined) setSocialTtLink(settings.SOCIAL_TT_LINK);
+      if (settings.SOCIAL_ZL_LINK !== undefined) setSocialZlLink(settings.SOCIAL_ZL_LINK);
+      if (settings.FOOTER_COPYRIGHT !== undefined) setFooterCopyright(settings.FOOTER_COPYRIGHT);
+      if (settings.FAVICON_URL !== undefined) setFaviconUrl(settings.FAVICON_URL);
 
       // Parse AI reviews list
       if (settings.AI_GENERATED_REVIEWS) {
@@ -98,6 +131,21 @@ export default function SystemSettingManager() {
     setReviewsList((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleFaviconUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingFavicon(true);
+      const res = await uploadFavicon(file);
+      setFaviconUrl(res.url);
+      alert("Tải lên favicon thành công!");
+    } catch (err) {
+      alert("Lỗi tải favicon: " + (err as Error).message);
+    } finally {
+      setUploadingFavicon(false);
+    }
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     updateMutation.mutate({
@@ -110,6 +158,20 @@ export default function SystemSettingManager() {
       FREESHIP_SUBTITLE: freeshipSubtitle.trim(),
       FREESHIP_ENABLED: String(freeshipEnabled),
       THEME_PRIMARY_COLOR: primaryColor,
+      FOOTER_COLA_TITLE: footerColaTitle.trim(),
+      FOOTER_COLA_DESC: footerColaDesc.trim(),
+      FOOTER_COLA_BADGES: footerColaBadges.trim(),
+      FOOTER_COLB_TITLE: footerColbTitle.trim(),
+      FOOTER_COLB_CONTENT: footerColbContent.trim(),
+      FOOTER_COLC_TITLE: footerColcTitle.trim(),
+      FOOTER_COLC_CONTENT: footerColcContent.trim(),
+      FOOTER_COLD_TITLE: footerColdTitle.trim(),
+      SOCIAL_FB_LINK: socialFbLink.trim(),
+      SOCIAL_IG_LINK: socialIgLink.trim(),
+      SOCIAL_TT_LINK: socialTtLink.trim(),
+      SOCIAL_ZL_LINK: socialZlLink.trim(),
+      FOOTER_COPYRIGHT: footerCopyright.trim(),
+      FAVICON_URL: faviconUrl.trim(),
     });
   };
 
@@ -130,64 +192,170 @@ export default function SystemSettingManager() {
     );
   }
 
+  const renderSaveButton = () => {
+    return (
+      <div className="flex items-center gap-4 pt-4 border-t border-slate-100">
+        <button
+          type="submit"
+          disabled={updateMutation.isPending}
+          className="flex items-center gap-2 rounded-xl bg-[#12372d] hover:bg-[#1f6a52] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all disabled:opacity-50 hover:cursor-pointer"
+        >
+          <Save className="h-4 w-4" />
+          {updateMutation.isPending ? "Đang lưu..." : "Lưu cấu hình"}
+        </button>
+
+        {saveSuccess && (
+          <span className="text-sm font-semibold text-emerald-600 flex items-center gap-1 animate-in fade-in duration-200">
+            <Sparkles className="h-4 w-4 fill-current" />
+            Lưu cấu hình hệ thống thành công!
+          </span>
+        )}
+
+        {updateMutation.isError && (
+          <span className="text-sm font-semibold text-rose-600">
+            ❌ Lỗi khi lưu: {(updateMutation.error as Error).message}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   return (
     <article className="space-y-6 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-      <div className="border-b border-slate-100 pb-4">
-        <h2 className="text-xl font-bold text-[#12372d] flex items-center gap-2">
-          <Bell className="h-5 w-5 text-emerald-600" />
-          Cài đặt thông báo hệ thống (Popup)
-        </h2>
-        <p className="text-xs text-slate-500 mt-1">
-          Cấu hình hiển thị hộp thoại thông báo quảng cáo, chương trình khuyến mãi khẩn cấp khi khách truy cập website.
-        </p>
-      </div>
-
-      <form onSubmit={handleSave} className="space-y-5">
-        {/* Toggle Switch */}
-        <div className="flex items-center justify-between rounded-xl bg-slate-50/50 p-4 border border-slate-100">
-          <div className="space-y-0.5">
-            <label className="text-sm font-bold text-slate-800 cursor-pointer select-none" htmlFor="toggle-notification">
-              Kích hoạt Popup thông báo
-            </label>
-            <p className="text-xs text-slate-400">
-              Bật hoặc tắt việc hiển thị popup giữa màn hình cho khách hàng khi vô website.
+      {activeTab === "notifications" && (
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-xl font-bold text-[#12372d] flex items-center gap-2">
+              <Bell className="h-5 w-5 text-emerald-600" />
+              Cài đặt thông báo hệ thống (Popup)
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Cấu hình hiển thị hộp thoại thông báo quảng cáo, chương trình khuyến mãi khẩn cấp khi khách truy cập website.
             </p>
           </div>
-          <button
-            type="button"
-            id="toggle-notification"
-            onClick={() => setEnabled(!enabled)}
-            className={`relative inline-flex h-6.5 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${
-              enabled ? "bg-emerald-600" : "bg-slate-200"
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                enabled ? "translate-x-5.5" : "translate-x-0"
-              }`}
-            />
-          </button>
-        </div>
 
-        {/* Content input */}
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Nội dung hiển thị thông báo *
-          </label>
-          <textarea
-            required
-            rows={5}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="Nhập nội dung quảng cáo hoặc thông báo (hỗ trợ nhập văn bản thuần hoặc mã HTML cơ bản)..."
-            className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none focus:border-[#12372d] focus:ring-2 focus:ring-[#e9f4f0]"
-          />
-        </div>
-        {/* Review Settings Section */}
-        <div className="border-t border-slate-100 pt-5 mt-5">
-          <div className="flex items-center gap-2 mb-4">
-            <MessageSquare className="h-5 w-5 text-emerald-600" />
-            <h3 className="text-sm font-black text-slate-800">Cài đặt Review khách hàng (Trang chủ)</h3>
+          {/* Toggle Switch */}
+          <div className="flex items-center justify-between rounded-xl bg-slate-50/50 p-4 border border-slate-100">
+            <div className="space-y-0.5">
+              <label className="text-sm font-bold text-slate-800 cursor-pointer select-none" htmlFor="toggle-notification">
+                Kích hoạt Popup thông báo
+              </label>
+              <p className="text-xs text-slate-400">
+                Bật hoặc tắt việc hiển thị popup giữa màn hình cho khách hàng khi vô website.
+              </p>
+            </div>
+            <button
+              type="button"
+              id="toggle-notification"
+              onClick={() => setEnabled(!enabled)}
+              className={`relative inline-flex h-6.5 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${
+                enabled ? "bg-emerald-600" : "bg-slate-200"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                  enabled ? "translate-x-5.5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Content input */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+              Nội dung hiển thị thông báo *
+            </label>
+            <textarea
+              required
+              rows={5}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Nhập nội dung quảng cáo hoặc thông báo (hỗ trợ nhập văn bản thuần hoặc mã HTML cơ bản)..."
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none focus:border-[#12372d] focus:ring-2 focus:ring-[#e9f4f0]"
+            />
+          </div>
+
+          {/* Freeship Offer Settings Section */}
+          <div className="border-t border-slate-100 pt-5 mt-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Bell className="h-5 w-5 text-emerald-600 rotate-12" />
+              <h3 className="text-sm font-black text-slate-800">Cài đặt banner ưu đãi Freeship (Trang chủ)</h3>
+            </div>
+            
+            <div className="space-y-4">
+              {/* Toggle Switch Freeship */}
+              <div className="flex items-center justify-between rounded-xl bg-slate-50/50 p-4 border border-slate-100">
+                <div className="space-y-0.5">
+                  <label className="text-sm font-bold text-slate-800 cursor-pointer select-none" htmlFor="toggle-freeship">
+                    Hiển thị banner Freeship trên trang chủ
+                  </label>
+                  <p className="text-xs text-slate-400">
+                    Bật hoặc tắt hoàn toàn khối banner quảng cáo Freeship nằm gần cuối trang chủ.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="toggle-freeship"
+                  onClick={() => setFreeshipEnabled(!freeshipEnabled)}
+                  className={`relative inline-flex h-6.5 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${
+                    freeshipEnabled ? "bg-emerald-600" : "bg-slate-200"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      freeshipEnabled ? "translate-x-5.5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Tiêu đề banner Freeship *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={freeshipTitle}
+                    onChange={(e) => setFreeshipTitle(e.target.value)}
+                    placeholder="Nhập tiêu đề ưu đãi..."
+                    className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Nội dung chi tiết (Mô tả) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={freeshipSubtitle}
+                    onChange={(e) => setFreeshipSubtitle(e.target.value)}
+                    placeholder="Ví dụ: Đơn từ 399.000đ - Áp dụng cho tất cả ngành hàng..."
+                    className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Row */}
+          {renderSaveButton()}
+        </form>
+      )}
+
+      {activeTab === "reviews" && (
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-xl font-bold text-[#12372d] flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-emerald-600" />
+              Cài đặt Review khách hàng (Trang chủ)
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Cấu hình hiển thị các ý kiến đóng góp, review của khách hàng nổi bật trên trang chủ website.
+            </p>
           </div>
           
           <div className="space-y-4">
@@ -269,7 +437,7 @@ export default function SystemSettingManager() {
                   type="button"
                   disabled={aiGenerating}
                   onClick={() => aiGenMutation.mutate(aiCount)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50 hover:cursor-pointer"
                 >
                   {aiGenerating ? (
                     <>
@@ -378,137 +546,272 @@ export default function SystemSettingManager() {
               )}
             </div>
           </div>
-        </div>
 
-        {/* Freeship Offer Settings Section */}
-        <div className="border-t border-slate-100 pt-5 mt-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Bell className="h-5 w-5 text-emerald-600 rotate-12" />
-            <h3 className="text-sm font-black text-slate-800">Cài đặt banner ưu đãi Freeship (Trang chủ)</h3>
+          {/* Action Row */}
+          {renderSaveButton()}
+        </form>
+      )}
+
+      {activeTab === "theme" && (
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-xl font-bold text-[#12372d] flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-emerald-600" />
+              Cấu hình Giao diện & Favicon
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Cài đặt tông màu chủ đạo cho website và ảnh biểu tượng Favicon hiển thị trên tab trình duyệt.
+            </p>
           </div>
           
+          <div className="space-y-6">
+            {/* Color section */}
+            <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                  <label className="text-sm font-bold text-slate-800">Màu chủ đạo chính (Primary Color)</label>
+                  <p className="text-xs text-slate-400">
+                    Lựa chọn tông màu chính cho toàn bộ website (nút bấm, tiêu đề, menu...). Các tông màu phụ sẽ tự động được đồng bộ hài hòa.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <input
+                    type="color"
+                    value={primaryColor}
+                    onChange={(e) => setPrimaryColor(e.target.value)}
+                    className="h-10 w-20 cursor-pointer rounded-lg border border-slate-200 bg-white p-1"
+                  />
+                  <input
+                    type="text"
+                    value={primaryColor.toUpperCase()}
+                    onChange={(e) => {
+                      if (e.target.value.startsWith("#") && e.target.value.length <= 7) {
+                        setPrimaryColor(e.target.value);
+                      }
+                    }}
+                    placeholder="#1F6A52"
+                    className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Favicon section */}
+            <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center justify-between">
+                <div className="space-y-0.5">
+                  <label className="text-sm font-bold text-slate-800">Ảnh biểu tượng (Favicon)</label>
+                  <p className="text-xs text-slate-400">
+                    Biểu tượng hiển thị trên tab của trình duyệt web. Khuyên dùng file ảnh định dạng PNG/ICO vuông (size 32x32 hoặc 48x48 pixel).
+                  </p>
+                </div>
+                <div className="flex items-center gap-4 shrink-0">
+                  {faviconUrl && (
+                    <div className="relative border border-slate-200 bg-white rounded-lg p-2 h-14 w-14 flex items-center justify-center">
+                      <img
+                        src={faviconUrl.startsWith("http") ? faviconUrl : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"}${faviconUrl}`}
+                        alt="Favicon preview"
+                        className="h-10 w-10 object-contain"
+                      />
+                    </div>
+                  )}
+                  <label className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 outline-none hover:bg-slate-50 transition cursor-pointer hover:cursor-pointer">
+                    <UploadCloud className="h-4 w-4" />
+                    {uploadingFavicon ? "Đang tải lên..." : "Tải ảnh mới"}
+                    <input
+                      type="file"
+                      accept="image/png, image/jpeg, image/x-icon, image/vnd.microsoft.icon, image/svg+xml"
+                      onChange={handleFaviconUpload}
+                      disabled={uploadingFavicon}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Row */}
+          {renderSaveButton()}
+        </form>
+      )}
+
+      {activeTab === "footer" && (
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-xl font-bold text-[#12372d] flex items-center gap-2">
+              <Link className="h-5 w-5 text-emerald-600" />
+              Cấu hình Footer (Chân trang)
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Chỉnh sửa thông tin liên hệ, chính sách, mạng xã hội và bản quyền hiển thị dưới chân trang web.
+            </p>
+          </div>
+
           <div className="space-y-4">
-            {/* Toggle Switch Freeship */}
-            <div className="flex items-center justify-between rounded-xl bg-slate-50/50 p-4 border border-slate-100">
-              <div className="space-y-0.5">
-                <label className="text-sm font-bold text-slate-800 cursor-pointer select-none" htmlFor="toggle-freeship">
-                  Hiển thị banner Freeship trên trang chủ
-                </label>
-                <p className="text-xs text-slate-400">
-                  Bật hoặc tắt hoàn toàn khối banner quảng cáo Freeship nằm gần cuối trang chủ.
-                </p>
+            {/* Column 1 settings */}
+            <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100 space-y-3">
+              <h4 className="text-xs font-bold text-[#12372d] uppercase">Cột 1: Thông tin Shop</h4>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">TÊN CỬA HÀNG</label>
+                  <input
+                    type="text"
+                    required
+                    value={footerColaTitle}
+                    onChange={(e) => setFooterColaTitle(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">MÔ TẢ NGẮN</label>
+                  <input
+                    type="text"
+                    required
+                    value={footerColaDesc}
+                    onChange={(e) => setFooterColaDesc(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
               </div>
-              <button
-                type="button"
-                id="toggle-freeship"
-                onClick={() => setFreeshipEnabled(!freeshipEnabled)}
-                className={`relative inline-flex h-6.5 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out outline-none ${
-                  freeshipEnabled ? "bg-emerald-600" : "bg-slate-200"
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    freeshipEnabled ? "translate-x-5.5" : "translate-x-0"
-                  }`}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">CÁC NHÃN ĐẶC ĐIỂM (BADGES) (ngăn cách bằng dấu phẩy)</label>
+                <input
+                  type="text"
+                  required
+                  value={footerColaBadges}
+                  onChange={(e) => setFooterColaBadges(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  placeholder="Ví dụ: Chính hãng, Freeship, Đổi trả 7 ngày"
                 />
-              </button>
+              </div>
             </div>
 
+            {/* Column 2 & 3 settings */}
             <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100 space-y-3">
+                <h4 className="text-xs font-bold text-[#12372d] uppercase">Cột 2: Danh sách chính sách</h4>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">TIÊU ĐỀ CỘT</label>
+                  <input
+                    type="text"
+                    required
+                    value={footerColbTitle}
+                    onChange={(e) => setFooterColbTitle(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">NỘI DUNG (mỗi mục một dòng)</label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={footerColbContent}
+                    onChange={(e) => setFooterColbContent(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100 space-y-3">
+                <h4 className="text-xs font-bold text-[#12372d] uppercase">Cột 3: Thông tin liên hệ</h4>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">TIÊU ĐỀ CỘT</label>
+                  <input
+                    type="text"
+                    required
+                    value={footerColcTitle}
+                    onChange={(e) => setFooterColcTitle(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">NỘI DUNG (mỗi mục một dòng)</label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={footerColcContent}
+                    onChange={(e) => setFooterColcContent(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Column 4 settings */}
+            <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100 space-y-3">
+              <h4 className="text-xs font-bold text-[#12372d] uppercase">Cột 4: Mạng xã hội</h4>
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Tiêu đề banner Freeship *
-                </label>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">TIÊU ĐỀ CỘT</label>
                 <input
                   type="text"
                   required
-                  value={freeshipTitle}
-                  onChange={(e) => setFreeshipTitle(e.target.value)}
-                  placeholder="Nhập tiêu đề ưu đãi..."
-                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#12372d]"
+                  value={footerColdTitle}
+                  onChange={(e) => setFooterColdTitle(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Nội dung chi tiết (Mô tả) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={freeshipSubtitle}
-                  onChange={(e) => setFreeshipSubtitle(e.target.value)}
-                  placeholder="Ví dụ: Đơn từ 399.000đ - Áp dụng cho tất cả ngành hàng..."
-                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#12372d]"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Theme Color Settings Section */}
-        <div className="border-t border-slate-100 pt-5 mt-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles className="h-5 w-5 text-emerald-600" />
-            <h3 className="text-sm font-black text-slate-800">Cài đặt màu sắc chủ đạo (Website Theme)</h3>
-          </div>
-          
-          <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-0.5">
-                <label className="text-sm font-bold text-slate-800">Màu chủ đạo chính (Primary Color)</label>
-                <p className="text-xs text-slate-400">
-                  Lựa chọn tông màu chính cho toàn bộ website (nút bấm, tiêu đề, menu...). Các tông màu phụ (nền, chữ, đường viền) sẽ tự động được điều chỉnh thông minh để giữ bố cục hài hòa.
-                </p>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <input
-                  type="color"
-                  value={primaryColor}
-                  onChange={(e) => setPrimaryColor(e.target.value)}
-                  className="h-10 w-20 cursor-pointer rounded-lg border border-slate-200 bg-white p-1"
-                />
-                <input
-                  type="text"
-                  value={primaryColor.toUpperCase()}
-                  onChange={(e) => {
-                    if (e.target.value.startsWith("#") && e.target.value.length <= 7) {
-                      setPrimaryColor(e.target.value);
-                    }
-                  }}
-                  placeholder="#1F6A52"
-                  className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-[#12372d]"
-                />
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">LINK FACEBOOK</label>
+                  <input
+                    type="text"
+                    value={socialFbLink}
+                    onChange={(e) => setSocialFbLink(e.target.value)}
+                    placeholder="https://facebook.com/..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">LINK INSTAGRAM</label>
+                  <input
+                    type="text"
+                    value={socialIgLink}
+                    onChange={(e) => setSocialIgLink(e.target.value)}
+                    placeholder="https://instagram.com/..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">LINK TIKTOK</label>
+                  <input
+                    type="text"
+                    value={socialTtLink}
+                    onChange={(e) => setSocialTtLink(e.target.value)}
+                    placeholder="https://tiktok.com/@..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">LINK ZALO</label>
+                  <input
+                    type="text"
+                    value={socialZlLink}
+                    onChange={(e) => setSocialZlLink(e.target.value)}
+                    placeholder="https://zalo.me/..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                  />
+                </div>
               </div>
             </div>
+
+            {/* Copyright settings */}
+            <div className="rounded-xl bg-slate-50/50 p-4 border border-slate-100">
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">DÒNG CHỮ BẢN QUYỀN (Hỗ trợ biến {"{year}"} để tự động hiển thị năm hiện tại)</label>
+              <input
+                type="text"
+                required
+                value={footerCopyright}
+                onChange={(e) => setFooterCopyright(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+              />
+            </div>
           </div>
-        </div>
 
-        {/* Save button and status message */}
-        <div className="flex items-center gap-4 pt-4 border-t border-slate-100">
-          <button
-            type="submit"
-            disabled={updateMutation.isPending}
-            className="flex items-center gap-2 rounded-xl bg-[#12372d] hover:bg-[#1f6a52] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all disabled:opacity-50"
-          >
-            <Save className="h-4 w-4" />
-            {updateMutation.isPending ? "Đang lưu..." : "Lưu cài đặt"}
-          </button>
-
-          {saveSuccess && (
-            <span className="text-sm font-semibold text-emerald-600 flex items-center gap-1 animate-in fade-in duration-200">
-              <Sparkles className="h-4 w-4 fill-current" />
-              Lưu cấu hình hệ thống thành công!
-            </span>
-          )}
-
-          {updateMutation.isError && (
-            <span className="text-sm font-semibold text-rose-600">
-              ❌ Lỗi khi lưu: {(updateMutation.error as Error).message}
-            </span>
-          )}
-        </div>
-      </form>
+          {/* Action Row */}
+          {renderSaveButton()}
+        </form>
+      )}
     </article>
   );
 }

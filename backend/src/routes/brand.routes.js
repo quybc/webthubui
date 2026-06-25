@@ -7,6 +7,8 @@ const { authenticate, optionalAuthenticate } = require("../middlewares/auth.midd
 const authorizeRoles = require("../middlewares/role.middleware");
 const { ROLES } = require("../utils/constants");
 
+const optimizeImage = require("../middlewares/imageOptimizer");
+
 const router = express.Router();
 
 const storage = multer.diskStorage({
@@ -32,6 +34,7 @@ router.post(
   authenticate,
   authorizeRoles(ROLES.ADMIN),
   upload.single("logo"),
+  optimizeImage({ maxWidth: 300, quality: 85 }),
   brandController.createBrand
 );
 
@@ -40,6 +43,7 @@ router.put(
   authenticate,
   authorizeRoles(ROLES.ADMIN),
   upload.single("logo"),
+  optimizeImage({ maxWidth: 300, quality: 85 }),
   brandController.updateBrand
 );
 

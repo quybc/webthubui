@@ -1,5 +1,5 @@
 const { Op } = require("sequelize");
-const { Cart, CartItem, Product, Order, OrderItem, User, Discount } = require("../models");
+const { Cart, CartItem, Product, Order, OrderItem, User, Discount, Profile } = require("../models");
 
 const getOrCreateCart = async (userId, options = {}) => {
   const existing = await Cart.findOne({ where: { user_id: userId }, ...options });

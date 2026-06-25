@@ -79,7 +79,27 @@ const sendOtpEmail = async ({ email, otpCode }) => {
   return { sent: true, stub: false };
 };
 
+const sendResetPasswordOtpEmail = async ({ email, otpCode }) => {
+  const transporter = await getTransporter();
+  const subject = "Mã xác thực đặt lại mật khẩu - Shop Thu Bùi";
+  const text = `Xin chào, mã xác thực OTP dùng để đặt lại mật khẩu của bạn là: ${otpCode}. Mã này có hiệu lực trong vòng 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai.`;
+
+  if (!transporter) {
+    process.stdout.write(`[MAIL_STUB] to=${email} subject=${subject} code=${otpCode}\n`);
+    return { sent: false, stub: true };
+  }
+
+  await transporter.sendMail({
+    from: env.smtp.from || env.smtp.user,
+    to: email,
+    subject,
+    text,
+  });
+  return { sent: true, stub: false };
+};
+
 module.exports = {
   sendWholesaleReviewEmail,
   sendOtpEmail,
+  sendResetPasswordOtpEmail,
 };

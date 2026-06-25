@@ -386,7 +386,13 @@ const registerWholesale = async (payload) => {
   }
 
   const existing = await userRepository.findByEmail(email);
-  if (existing) throw new AppError("Email already exists", 409);
+  if (existing) throw new AppError("Email đã được đăng ký", 409);
+
+  const phone = payload.rep_phone || payload.phone;
+  if (phone) {
+    const existingPhone = await userRepository.findByPhone(phone.trim());
+    if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
+  }
 
   // Validate OTP in production/development
   await _verifyOtpInternal(email, payload.otp_code);
@@ -400,7 +406,7 @@ const registerWholesale = async (payload) => {
     password_hash,
     role_id: role.id,
     wholesale_approved: false,
-    phone: payload.rep_phone || null,
+    phone: phone ? phone.trim() : null,
     address: payload.detailed_address || null,
   });
 

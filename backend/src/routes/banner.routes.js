@@ -7,8 +7,11 @@ const { authenticate } = require("../middlewares/auth.middleware");
 const authorizeRoles = require("../middlewares/role.middleware");
 const { ROLES } = require("../utils/constants");
 
+const optimizeImage = require("../middlewares/imageOptimizer");
+
 const router = express.Router();
 const MAX_BANNER_FILES = 5;
+
 const MAX_FILE_SIZE = 300 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = [
   "image/jpeg",
@@ -48,7 +51,8 @@ router.post(
   authenticate,
   authorizeRoles(ROLES.ADMIN),
   upload.array("images", MAX_BANNER_FILES),
-  bannerController.uploadBanners,
+  optimizeImage({ maxWidth: 1920, quality: 80 }),
+  bannerController.uploadBanners
 );
 router.put("/banners/:id", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.updateBanner);
 router.delete("/banners/:id", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.deleteBanner);

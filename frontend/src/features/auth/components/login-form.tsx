@@ -71,6 +71,11 @@ export default function LoginForm() {
           {...form.register("password")}
         />
         <p className="mt-1 text-xs text-red-600">{form.formState.errors.password?.message}</p>
+        <div className="mt-1.5 flex justify-end">
+          <Link href="/forgot-password" className="text-xs font-semibold text-primary hover:underline">
+            Quên mật khẩu?
+          </Link>
+        </div>
       </div>
       {(loginMutation.error as Error | null)?.message ? (
         <p className="text-sm text-red-600">{(loginMutation.error as Error).message}</p>

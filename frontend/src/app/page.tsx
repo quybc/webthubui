@@ -228,7 +228,7 @@ export default async function Home() {
           <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 text-foreground">
             <h3 className="mb-3 text-lg font-bold">Sản phẩm đang flash sale</h3>
             {flashSaleProducts.length ? (
-              <ProductGrid products={flashSaleProducts} />
+              <ProductGrid products={flashSaleProducts} layout="responsive" />
             ) : (
               <p className="text-sm text-neutral-500">Hiện chưa có sản phẩm flash sale.</p>
             )}
@@ -285,7 +285,7 @@ export default async function Home() {
               Xem tất cả
             </Link>
           </div>
-          <ProductGrid products={bestSeller} />
+          <ProductGrid products={bestSeller} layout="responsive" />
         </div>
       </section>
 

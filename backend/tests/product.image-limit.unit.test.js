@@ -30,6 +30,7 @@ test("createProduct throw lỗi khi vượt quá 5 ảnh", async () => {
     () =>
       productService.createProduct({
         name: "SP A",
+        original_price: 80,
         price_retail: 100,
         price_wholesale: 90,
         stock: 5,

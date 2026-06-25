@@ -110,6 +110,13 @@ const ensureProductsSchemaCompatibility = async () => {
   const qi = sequelize.getQueryInterface();
   const columns = await qi.describeTable("products");
 
+  if (!columns.slug) {
+    await qi.addColumn("products", "slug", {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    });
+  }
+
   if (!columns.sku) {
     await qi.addColumn("products", "sku", {
       type: DataTypes.STRING(100),
@@ -172,6 +179,31 @@ const ensureProductsSchemaCompatibility = async () => {
   await qi.sequelize.query(
     "UPDATE products SET original_price = LEAST(price_retail, price_wholesale) WHERE original_price IS NULL",
   );
+
+  const [products] = await qi.sequelize.query(
+    "SELECT id, name FROM products WHERE slug IS NULL"
+  );
+  if (products && products.length > 0) {
+    const toSlug = (text) => {
+      return String(text || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, "")
+        .replace(/\s+/g, "-")
+        .replace(/-+/g, "-");
+    };
+    for (const p of products) {
+      const slugVal = toSlug(p.name);
+      await qi.sequelize.query(
+        "UPDATE products SET slug = ? WHERE id = ?",
+        { replacements: [slugVal, p.id] }
+      );
+    }
+  }
 };
 
 const ensureOrdersSchemaCompatibility = async () => {

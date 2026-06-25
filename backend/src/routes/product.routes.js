@@ -7,6 +7,8 @@ const { authenticate, optionalAuthenticate } = require("../middlewares/auth.midd
 const authorizeRoles = require("../middlewares/role.middleware");
 const { ROLES } = require("../utils/constants");
 
+const optimizeImage = require("../middlewares/imageOptimizer");
+
 const router = express.Router();
 const MAX_PRODUCT_IMAGES = 5;
 
@@ -31,6 +33,7 @@ router.post(
   authenticate,
   authorizeRoles(ROLES.ADMIN),
   upload.array("images", MAX_PRODUCT_IMAGES),
+  optimizeImage({ maxWidth: 800, quality: 80 }),
   productController.createProduct
 );
 router.put(
@@ -38,6 +41,7 @@ router.put(
   authenticate,
   authorizeRoles(ROLES.ADMIN),
   upload.array("images", MAX_PRODUCT_IMAGES),
+  optimizeImage({ maxWidth: 800, quality: 80 }),
   productController.updateProduct
 );
 router.delete(

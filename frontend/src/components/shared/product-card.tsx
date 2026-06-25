@@ -23,7 +23,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   const { role, wholesaleApproved, isMounted } = useAuthInfo();
   const addToCartMutation = useAddToCart();
 
-  const productDetailPath = `/products/${product.id}-${product.slug}`;
+  const productDetailPath = `/products/${product.slug}`;
   const pricing = resolveProductPrice({
     product,
     role: isMounted ? role : "",
@@ -45,10 +45,10 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   return (
     <article className="group overflow-hidden rounded-lg border border-[#dbe7e4] bg-white transition hover:-translate-y-0.5 hover:shadow-sm">
-      <Link href={productDetailPath} className="relative block bg-white p-3">
-        <div className="relative h-48 w-full">
+      <Link href={productDetailPath} className="relative block bg-white p-2 sm:p-3">
+        <div className="relative h-32 xs:h-36 sm:h-40 md:h-48 w-full">
           {discountPercent ? (
-            <span className="absolute left-2 top-2 z-10 rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-semibold text-white">
+            <span className="absolute left-2 top-2 z-10 rounded-full bg-red-500 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-white">
               -{discountPercent}%
             </span>
           ) : null}
@@ -62,26 +62,26 @@ export default function ProductCard({ product }: ProductCardProps) {
           />
         </div>
       </Link>
-      <div className="space-y-2 p-3">
-        <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">{product.brand}</p>
+      <div className="space-y-1.5 p-2 sm:p-3 sm:space-y-2">
+        <p className="text-[10px] sm:text-xs font-medium uppercase tracking-wide text-neutral-500">{product.brand}</p>
         <Link
           href={productDetailPath}
-          className="line-clamp-2 min-h-12 text-sm font-semibold text-foreground hover:text-primary"
+          className="line-clamp-2 min-h-8 sm:min-h-10 md:min-h-12 text-xs sm:text-sm font-semibold text-foreground hover:text-primary transition-colors leading-tight sm:leading-normal"
         >
           {product.name}
         </Link>
-        <div className="flex items-center gap-2">
-          <span className="text-lg font-bold text-primary">
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <span className="text-sm sm:text-base md:text-lg font-bold text-primary">
             {formatPrice(pricing.finalPrice)}
           </span>
           {pricing.isFlashSaleApplied ? (
-            <span className="text-sm text-neutral-400 line-through">
+            <span className="text-[10px] sm:text-xs text-neutral-400 line-through">
               {formatPrice(pricing.basePrice)}
             </span>
           ) : null}
         </div>
-        {pricing.useWholesalePrice ? <p className="text-[11px] text-[#1f6a52]">Giá khách sỉ</p> : null}
-        <div className="flex items-center justify-between text-xs text-neutral-500">
+        {pricing.useWholesalePrice ? <p className="text-[10px] sm:text-[11px] text-[#1f6a52] font-medium">Giá khách sỉ</p> : null}
+        <div className="flex items-center justify-between text-[10px] sm:text-xs text-neutral-500">
           <p>⭐ {product.rating}</p>
           <p>Đã bán {product.sold}</p>
         </div>
@@ -90,7 +90,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           type="button"
           onClick={handleAddToCart}
           disabled={addToCartMutation.isPending || added}
-          className={`flex w-full items-center justify-center gap-2 rounded-md py-2 text-sm font-semibold text-white transition disabled:pointer-events-none ${
+          className={`flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white transition disabled:pointer-events-none hover:cursor-pointer ${
             added ? "bg-emerald-600" : "bg-primary hover:opacity-90"
           }`}
         >

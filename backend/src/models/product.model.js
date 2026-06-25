@@ -6,6 +6,7 @@ const Product = sequelize.define(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     name: { type: DataTypes.STRING(190), allowNull: false },
+    slug: { type: DataTypes.STRING(255), allowNull: true },
     sku: { type: DataTypes.STRING(100), allowNull: true },
     variants: { type: DataTypes.TEXT, allowNull: true },
     description: { type: DataTypes.TEXT, allowNull: true },

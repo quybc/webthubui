@@ -56,8 +56,41 @@ const logout = async (req, res, next) => {
   }
 };
 
+const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.body || {};
+    const result = await authService.sendForgotPasswordOtp(email);
+    return sendSuccess(res, result, "Mã OTP đã được gửi về email của bạn", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const verifyResetOtp = async (req, res, next) => {
+  try {
+    const { email, otp_code } = req.body || {};
+    const result = await authService.verifyResetOtp({ email, otp_code });
+    return sendSuccess(res, result, "Mã xác thực chính xác", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { email, otp_code, new_password } = req.body || {};
+    const result = await authService.resetPassword({ email, otp_code, new_password });
+    return sendSuccess(res, result, "Đặt lại mật khẩu thành công", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
   register,
   login,
   logout,
+  forgotPassword,
+  verifyResetOtp,
+  resetPassword,
 };

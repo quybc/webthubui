@@ -1,5 +1,9 @@
 const express = require("express");
 const router = express.Router();
+const path = require("path");
+const fs = require("fs");
+const multer = require("multer");
+const env = require("../config/env");
 const { authenticate } = require("../middlewares/auth.middleware");
 const roleMiddleware = require("../middlewares/role.middleware");
 const { ROLES } = require("../utils/constants");
@@ -18,7 +22,21 @@ router.get("/settings/public", async (req, res, next) => {
       "FREESHIP_TITLE",
       "FREESHIP_SUBTITLE",
       "FREESHIP_ENABLED",
-      "THEME_PRIMARY_COLOR"
+      "THEME_PRIMARY_COLOR",
+      "FOOTER_COLA_TITLE",
+      "FOOTER_COLA_DESC",
+      "FOOTER_COLA_BADGES",
+      "FOOTER_COLB_TITLE",
+      "FOOTER_COLB_CONTENT",
+      "FOOTER_COLC_TITLE",
+      "FOOTER_COLC_CONTENT",
+      "FOOTER_COLD_TITLE",
+      "SOCIAL_FB_LINK",
+      "SOCIAL_IG_LINK",
+      "SOCIAL_TT_LINK",
+      "SOCIAL_ZL_LINK",
+      "FOOTER_COPYRIGHT",
+      "FAVICON_URL"
     ];
     const settings = await SystemSetting.findAll({ where: { key: keys } });
     const result = {};
@@ -151,6 +169,63 @@ router.put(
         }
       }
       return sendSuccess(res, payload, "success", 200);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+// Cấu hình Multer upload favicon
+const settingsUploadDir = path.join(env.uploadDir, "settings");
+if (!fs.existsSync(settingsUploadDir)) {
+  fs.mkdirSync(settingsUploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, settingsUploadDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, `favicon_${Date.now()}${ext}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 2 * 1024 * 1024 }, // Giới hạn 2MB
+  fileFilter: (req, file, cb) => {
+    const allowed = ["image/png", "image/jpeg", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml"];
+    if (!allowed.includes(file.mimetype)) {
+      return cb(new Error("Chỉ chấp nhận file ảnh PNG, JPG, ICO, SVG làm Favicon."));
+    }
+    cb(null, true);
+  },
+});
+
+// POST /api/admin/settings/upload-favicon
+router.post(
+  "/admin/settings/upload-favicon",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  upload.single("favicon"),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, message: "Vui lòng chọn file favicon" });
+      }
+      const fileUrl = `/uploads/settings/${req.file.filename}`.replace(/\\/g, "/");
+      
+      const [setting] = await SystemSetting.findOrCreate({
+        where: { key: "FAVICON_URL" },
+        defaults: { value: fileUrl }
+      });
+      if (setting) {
+        setting.value = fileUrl;
+        await setting.save();
+      }
+      
+      return sendSuccess(res, { url: fileUrl }, "success", 200);
     } catch (err) {
       return next(err);
     }

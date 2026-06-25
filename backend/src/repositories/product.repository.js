@@ -99,6 +99,32 @@ const findById = async (id) => {
   }
 };
 
+const findBySlug = async (slug) => {
+  logger.info("product.repository.findBySlug.start", { slug });
+  try {
+    await ensureDatabaseConnection();
+    logger.info("product.repository.findBySlug.query", {
+      query: "Product.findOne",
+      where: { slug },
+    });
+    const product = await Product.findOne({
+      where: { slug },
+      include: [{ model: Category }, { model: Brand }],
+    });
+    logger.info("product.repository.findBySlug.result", {
+      slug,
+      found: Boolean(product),
+    });
+    return product;
+  } catch (err) {
+    logger.error("product.repository.findBySlug.error", {
+      slug,
+      error: err.message,
+    });
+    throw err;
+  }
+};
+
 const create = async (payload) => {
   return Product.create(payload);
 };
@@ -175,6 +201,7 @@ const getLowStockProducts = async (limit = 5) => {
 module.exports = {
   list,
   findById,
+  findBySlug,
   create,
   updateById,
   deleteById,

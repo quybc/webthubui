@@ -49,9 +49,14 @@ export default async function RootLayout({
   const primaryColor = settings.THEME_PRIMARY_COLOR || "#1f6a52";
   const palette = generateThemePalette(primaryColor);
 
+  const faviconUrl = settings.FAVICON_URL
+    ? (settings.FAVICON_URL.startsWith("http") ? settings.FAVICON_URL : `${apiBaseUrl}${settings.FAVICON_URL}`)
+    : "/icon.png";
+
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
+        <link rel="icon" href={faviconUrl} />
         <style
           id="theme-palette"
           suppressHydrationWarning
