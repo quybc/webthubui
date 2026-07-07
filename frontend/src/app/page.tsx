@@ -12,6 +12,8 @@ import { listPublicBanners } from "@/features/admin/api/admin.api";
 import { getCategoryTree } from "@/features/category/api/category.api";
 
 const ProductSlider = dynamic(() => import("@/components/shared/product-slider"));
+import NewProductsSection from "@/components/shared/new-products-section";
+import FlashSaleSection from "@/components/shared/flash-sale-section";
 import HomeVouchers from "@/components/shared/home-vouchers";
 import HomeBrands from "@/components/shared/home-brands";
 import HomeCombos from "@/components/shared/home-combos";
@@ -185,9 +187,9 @@ export default async function Home() {
   const displayCategories = childCategories.length > 0 
     ? childCategories 
     : categories.map((name: any) => ({ name, slug: name.toLowerCase().replaceAll(" ", "-") }));
-  const flashSaleProducts = sourceProducts.filter((item) => item.is_flash_sale).slice(0, 6);
+  const flashSaleProducts = sourceProducts.filter((item) => item.is_flash_sale);
   const bestSeller = sourceProducts.slice(0, 8);
-  const newProducts = sourceProducts.slice(2, 10);
+  const newProducts = sourceProducts;
 
   return (
     <main className="bg-[#f2f7f4] pb-10">
@@ -227,11 +229,7 @@ export default async function Home() {
           </div>
           <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 text-foreground">
             <h3 className="mb-3 text-lg font-bold">Sản phẩm đang flash sale</h3>
-            {flashSaleProducts.length ? (
-              <ProductGrid products={flashSaleProducts} layout="responsive" />
-            ) : (
-              <p className="text-sm text-neutral-500">Hiện chưa có sản phẩm flash sale.</p>
-            )}
+            <FlashSaleSection products={flashSaleProducts} />
           </div>
         </div>
       </section>
@@ -292,12 +290,12 @@ export default async function Home() {
       <section className="container-shop py-6">
         <div className="rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="section-title">Sản phẩm mới</h2>
+            <h2 id="new-products-heading" className="section-title">Sản phẩm mới</h2>
             <Link href="/products" className="text-sm font-semibold text-primary">
               Xem thêm
             </Link>
           </div>
-          <ProductSlider products={newProducts} />
+          <NewProductsSection products={newProducts} />
         </div>
       </section>
 

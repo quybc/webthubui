@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { getCategoryTree } from "@/features/category/api/category.api";
 import type { Category } from "@/features/category/types/category.types";
-
-const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+import { api } from "@/lib/axios";
 
 const priceRanges = [
   { label: "Dưới 100.000đ", min: 0, max: 100000 },
@@ -32,10 +31,9 @@ export default function FilterSidebar() {
         const catTree = await getCategoryTree();
         setCategoriesList(catTree);
 
-        const resBrands = await fetch(`${apiBaseUrl}/api/brands`);
-        const payloadBrands = await resBrands.json();
-        if (payloadBrands.success) {
-          setBrandsList(payloadBrands.data || []);
+        const res = await api.get("/api/brands");
+        if (res.data?.success) {
+          setBrandsList(res.data.data || []);
         }
       } catch (error) {
         console.error("Filter sidebar load error:", error);

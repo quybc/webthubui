@@ -7,6 +7,7 @@ import type {
   AdminBrand,
   AdminFAQ,
   AdminListResponse,
+  AdminPagination,
   AdminProduct,
   AdminProductStats,
   AdminUser,
@@ -197,6 +198,11 @@ export const updateAdminUser = async (
   }>,
 ) => {
   const res = await api.put<ApiResponse<AdminUser>>(`/api/users/${id}`, payload);
+  return unwrap(res.data);
+};
+
+export const deleteAdminUser = async (id: number) => {
+  const res = await api.delete<ApiResponse<Record<string, never>>>(`/api/users/${id}`);
   return unwrap(res.data);
 };
 
@@ -392,6 +398,30 @@ export const updateSystemSettings = async (payload: Record<string, string>): Pro
   return unwrap(res.data);
 };
 
+export const testEmailSettings = async (email: string): Promise<any> => {
+  const res = await api.post<ApiResponse<any>>("/api/admin/settings/test-email", { email });
+  return unwrap(res.data);
+};
+
+export const testZaloSettings = async (phone: string): Promise<any> => {
+  const res = await api.post<ApiResponse<any>>("/api/admin/settings/test-zalo", { phone });
+  return unwrap(res.data);
+};
+
+export const getZaloTemplates = async (): Promise<any[]> => {
+  const res = await api.get<ApiResponse<any[]>>("/api/admin/settings/zalo-templates");
+  return unwrap(res.data);
+};
+
+export const sendZaloBroadcast = async (payload: {
+  target: "all" | "retail" | "wholesale";
+  templateId: string;
+  templateData: Record<string, string>;
+}): Promise<any> => {
+  const res = await api.post<ApiResponse<any>>("/api/admin/settings/zalo-broadcast", payload);
+  return unwrap(res.data);
+};
+
 export const getPublicSystemSettings = async (): Promise<Record<string, string>> => {
   const res = await api.get<ApiResponse<Record<string, string>>>("/api/settings/public");
   return unwrap(res.data);
@@ -413,6 +443,228 @@ export const uploadFavicon = async (file: File): Promise<{ url: string }> => {
 
 export const getAdminDashboardStats = async (): Promise<AdminDashboardStats> => {
   const res = await api.get<ApiResponse<AdminDashboardStats>>("/api/admin/dashboard-stats");
+  return unwrap(res.data);
+};
+
+export type PancakeConfigData = {
+  shop_id: string;
+  api_key: string;
+  api_url: string;
+};
+
+export type PancakeTestResponse = {
+  connected: boolean;
+  message: string;
+};
+
+export type PancakeSyncResponse = {
+  success: boolean;
+  processed: number;
+  inserted: number;
+  updated: number;
+  totalSynced: number;
+  errors: string[];
+  has_more?: boolean;
+};
+
+export type PancakePreviewCustomer = {
+  pancake_customer_id: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  order_count: number;
+  purchased_amount: number;
+  last_order_at: string | null;
+  inserted_at: string | null;
+  is_existing: boolean;
+  is_approved?: boolean;
+  db_record: {
+    id: number;
+    pancake_customer_id: string;
+    full_name: string;
+    email: string;
+    order_count: number;
+    purchased_amount: number;
+    last_order_at: string | null;
+    inserted_at: string | null;
+    sync_at: string;
+    is_approved?: boolean;
+  } | null;
+};
+
+export type PancakePreviewResponse = {
+  customers: PancakePreviewCustomer[];
+  page: number;
+  limit: number;
+  has_more: boolean;
+  totalSyncedInDb: number;
+  total?: number | null;
+  total_pages?: number | null;
+};
+
+export const getPancakeConfig = async (): Promise<PancakeConfigData> => {
+  const res = await api.get<ApiResponse<PancakeConfigData>>("/api/admin/pancake/config");
+  return unwrap(res.data);
+};
+
+export const savePancakeConfig = async (data: PancakeConfigData): Promise<PancakeConfigData> => {
+  const res = await api.post<ApiResponse<PancakeConfigData>>("/api/admin/pancake/config", data);
+  return unwrap(res.data);
+};
+
+export const testPancakeConnection = async (data: PancakeConfigData): Promise<PancakeTestResponse> => {
+  const res = await api.post<ApiResponse<PancakeTestResponse>>("/api/admin/pancake/test", data);
+  return unwrap(res.data);
+};
+
+export const previewPancakeCustomers = async (
+  page: number, 
+  limit: number, 
+  search?: string,
+  sort_by?: string | null,
+  sort_order?: string | null,
+  source?: string,
+  start_date?: string,
+  end_date?: string,
+  is_active?: string
+): Promise<PancakePreviewResponse> => {
+  const res = await api.get<ApiResponse<PancakePreviewResponse>>("/api/admin/pancake/preview", {
+    params: { page, limit, search, sort_by, sort_order, source, start_date, end_date, is_active }
+  });
+  return unwrap(res.data);
+};
+
+export const syncSelectedPancakeCustomers = async (customers: PancakePreviewCustomer[]): Promise<PancakeSyncResponse> => {
+  const res = await api.post<ApiResponse<PancakeSyncResponse>>("/api/admin/pancake/sync-selected", {
+    customers
+  });
+  return unwrap(res.data);
+};
+
+export const syncPancakeCustomers = async (page?: number, start_date?: string, end_date?: string): Promise<PancakeSyncResponse> => {
+  const res = await api.post<ApiResponse<PancakeSyncResponse>>("/api/admin/pancake/sync", {}, {
+    params: { page, start_date, end_date }
+  });
+  return unwrap(res.data);
+};
+
+export type PancakeSyncTaskStatus = {
+  taskId?: string;
+  id?: string;
+  status: "running" | "paused" | "completed" | "failed";
+  total_pages: number;
+  current_page: number;
+  processed: number;
+  inserted: number;
+  updated: number;
+  skipped: number;
+  errors: string[];
+  has_more: boolean;
+};
+
+export const startPancakeBackgroundSync = async (months: string): Promise<{ task_id: string }> => {
+  const res = await api.post<ApiResponse<{ task_id: string }>>("/api/admin/pancake/sync-background", {
+    months
+  });
+  return unwrap(res.data);
+};
+
+export const getPancakeSyncStatus = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
+  const res = await api.get<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}`);
+  return unwrap(res.data);
+};
+
+export const getActivePancakeSyncTask = async (): Promise<PancakeSyncTaskStatus | null> => {
+  const res = await api.get<ApiResponse<PancakeSyncTaskStatus | null>>("/api/admin/pancake/active-task");
+  return unwrap(res.data);
+};
+
+export const pausePancakeSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
+  const res = await api.put<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}/pause`);
+  return unwrap(res.data);
+};
+
+export const resumePancakeSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
+  const res = await api.put<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}/resume`);
+  return unwrap(res.data);
+};
+
+export const cancelPancakeSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
+  const res = await api.delete<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}`);
+  return unwrap(res.data);
+};
+
+export type CustomerMasterItem = {
+  id: number;
+  phone: string;
+  phone_normalized: string;
+  full_name: string;
+  email: string;
+  source: "PANCAKE" | "WEB" | "MERGED";
+  has_web_account: boolean;
+  web_user_id: number | null;
+  pancake_customer_id: string;
+  zalo_opt_in_status: "unknown" | "opted_in" | "opted_out";
+  can_receive_zalo_campaign: boolean;
+  do_not_contact: boolean;
+  customer_tags: string[];
+  order_count: number;
+  purchased_amount: number;
+  last_order_at: string | null;
+  imported_at: string | null;
+  last_sync_at: string | null;
+  last_campaign_at: string | null;
+  is_active: boolean;
+};
+
+export type MessageTemplateBinding = {
+  id: number;
+  code: string;
+  name: string;
+  category: "transactional" | "campaign";
+  zalo_template_id: string;
+  variable_mapping: Record<string, string>;
+  default_values: Record<string, string>;
+  is_active: boolean;
+};
+
+export const listCustomerMasters = async (query: Record<string, string | number>): Promise<{ items: CustomerMasterItem[]; pagination: AdminPagination }> => {
+  const res = await api.get<ApiResponse<{ items: CustomerMasterItem[]; pagination: AdminPagination }>>("/api/admin/customer-masters", { params: query });
+  return unwrap(res.data);
+};
+
+export const updateCustomerMaster = async (id: number, payload: Partial<CustomerMasterItem> & { customer_tags?: string[] | string }): Promise<CustomerMasterItem> => {
+  const res = await api.patch<ApiResponse<CustomerMasterItem>>(`/api/admin/customer-masters/${id}`, payload);
+  return unwrap(res.data);
+};
+
+export const previewZaloRecipients = async (payload: Record<string, string>): Promise<{ total: number; eligible: number }> => {
+  const res = await api.post<ApiResponse<{ total: number; eligible: number }>>("/api/admin/zalo/preview-recipients", payload);
+  return unwrap(res.data);
+};
+
+export const listZaloTemplateBindings = async (): Promise<MessageTemplateBinding[]> => {
+  const res = await api.get<ApiResponse<MessageTemplateBinding[]>>("/api/admin/zalo/template-bindings");
+  return unwrap(res.data);
+};
+
+export const saveZaloTemplateBinding = async (payload: Partial<MessageTemplateBinding> & { code: string; name: string; zalo_template_id: string; category: string }): Promise<MessageTemplateBinding> => {
+  const res = await api.post<ApiResponse<MessageTemplateBinding>>("/api/admin/zalo/template-bindings", payload);
+  return unwrap(res.data);
+};
+
+export const deleteZaloTemplateBinding = async (code: string): Promise<{ code: string }> => {
+  const res = await api.delete<ApiResponse<{ code: string }>>(`/api/admin/zalo/template-bindings/${code}`);
+  return unwrap(res.data);
+};
+
+export const previewZaloBindingPayload = async (payload: { binding_code: string; customer_id: number; runtime_context: Record<string, string> }): Promise<{ template_id: string; payload: Record<string, string> }> => {
+  const res = await api.post<ApiResponse<{ template_id: string; payload: Record<string, string> }>>("/api/admin/zalo/preview-payload", payload);
+  return unwrap(res.data);
+};
+
+export const sendZaloCampaign = async (payload: { name?: string; binding_code: string; customer_ids?: number[]; filters?: Record<string, string>; runtime_context?: Record<string, string>; dry_run?: boolean }): Promise<{ total: number; successCount: number; failCount: number; stubCount: number; details: any[] }> => {
+  const res = await api.post<ApiResponse<{ total: number; successCount: number; failCount: number; stubCount: number; details: any[] }>>("/api/admin/zalo/send-campaign", payload);
   return unwrap(res.data);
 };
 

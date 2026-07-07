@@ -37,7 +37,7 @@ export default function RegisterForm() {
   const registerMutation = useMutation({
     mutationFn: async (values: RegisterFormValues) => {
       await registerCustomer(buildRegisterPayload(values));
-      return loginWithPassword({ email: values.email, password: values.password });
+      return loginWithPassword({ phone: values.phone, password: values.password });
     },
     onSuccess: (data) => {
       setAuthSession(data.token, data.user.role, Boolean(data.user.wholesale_approved));
@@ -52,7 +52,7 @@ export default function RegisterForm() {
       <h1 className="text-2xl font-bold text-foreground">Tạo tài khoản mới</h1>
       
       <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Họ và tên *</label>
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Họ và tên *</label>
         <input
           {...form.register("full_name")}
           placeholder="Nguyễn Văn A"
@@ -62,7 +62,7 @@ export default function RegisterForm() {
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Email *</label>
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Email (Tùy chọn)</label>
         <input
           type="email"
           {...form.register("email")}

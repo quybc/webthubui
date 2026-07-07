@@ -95,6 +95,7 @@ export const listPublicProducts = async (query: {
   min_price?: number;
   max_price?: number;
   is_flash_sale?: boolean;
+  sort_by?: string;
 }): Promise<ProductListResult> => {
   const page = query.page || 1;
   const limit = query.limit || 12;
@@ -115,6 +116,7 @@ export const listPublicProducts = async (query: {
   if (query.min_price !== undefined) params.set("min_price", String(query.min_price));
   if (query.max_price !== undefined) params.set("max_price", String(query.max_price));
   if (query.is_flash_sale !== undefined) params.set("is_flash_sale", query.is_flash_sale ? "1" : "0");
+  if (query.sort_by) params.set("sort_by", query.sort_by);
 
   const res = await fetch(`${apiBaseUrl}/api/products?${params.toString()}`, {
     cache: "no-store",

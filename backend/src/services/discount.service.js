@@ -186,6 +186,28 @@ const validateDiscount = async (code, orderAmount, user = null, items = []) => {
     }
   }
 
+  // Lọc hạng thành viên
+  if (discount.allowed_membership_levels && discount.allowed_membership_levels !== "all") {
+    if (!user) {
+      throw new AppError("Mã giảm giá này chỉ áp dụng cho một số hạng thành viên nhất định. Vui lòng đăng nhập.", 400);
+    }
+    
+    const userService = require("./user.service");
+    const fullUser = await userService.getUser(user.id);
+    const userLevel = fullUser.customer_level || "Silver";
+    
+    const allowedLevels = discount.allowed_membership_levels.split(",").map(lvl => lvl.trim());
+    if (!allowedLevels.includes(userLevel)) {
+      const levelMap = {
+        Silver: "Bạc",
+        Gold: "Vàng",
+        Platinum: "Bạch Kim"
+      };
+      const vietnameseAllowed = allowedLevels.map(lvl => levelMap[lvl] || lvl).join(", ");
+      throw new AppError(`Mã giảm giá này chỉ áp dụng cho hạng thành viên: ${vietnameseAllowed}. Hạng hiện tại của bạn là: ${levelMap[userLevel] || userLevel}.`, 400);
+    }
+  }
+
   // Giá trị tối thiểu
   if (Number(orderAmount) < Number(discount.min_order_amount)) {
     throw new AppError(`Đơn hàng tối thiểu để áp dụng mã này là ${discount.min_order_amount.toLocaleString("vi-VN")}đ`, 400);

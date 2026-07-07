@@ -43,10 +43,48 @@ function ComboProductCard({ p, productComboPrice, productDetailPath, formatVND, 
   const [imageError, setImageError] = useState(false);
   const imageUrl = resolveProductImageUrl(p.image || p.cover_image || (p.images ? p.images[0] : ""));
 
+  if (isMobile) {
+    return (
+      <div className="w-[82px] xs:w-[90px] shrink-0 rounded-xl border border-slate-100 bg-white p-1.5 shadow-3xs transition hover:border-emerald-500/20">
+        <Link href={productDetailPath} className="relative block h-16 w-full bg-slate-50/50 rounded-lg overflow-hidden flex items-center justify-center border border-slate-50">
+          {imageError || !imageUrl ? (
+            <div className="flex flex-col items-center justify-center text-primary/30 w-full h-full">
+              <ShoppingBag size={14} className="text-[#1f6a52]/60" />
+            </div>
+          ) : (
+            <Image
+              src={imageUrl}
+              alt={p.name}
+              fill
+              sizes="80px"
+              className="object-contain p-1"
+              onError={() => setImageError(true)}
+            />
+          )}
+        </Link>
+        <div className="mt-1.5 space-y-0.5">
+          <Link
+            href={productDetailPath}
+            className="line-clamp-1 block text-[9px] font-bold text-slate-800 leading-tight"
+            title={p.name}
+          >
+            {p.name}
+          </Link>
+          <div className="flex flex-col">
+            <span className="text-[10px] font-black text-primary leading-tight">
+              {formatVND(productComboPrice)}
+            </span>
+            <span className="text-[8px] text-neutral-400 line-through leading-none">
+              {formatVND(p.price_retail)}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={`group/card rounded-2xl border border-slate-100 bg-white p-3 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/20 hover:shadow-md ${
-      isMobile ? "w-[130px] min-w-[130px] shrink-0 snap-start" : "w-36"
-    }`}>
+    <div className="group/card rounded-2xl border border-slate-100 bg-white p-3 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/20 hover:shadow-md w-36">
       <Link href={productDetailPath} className="relative block h-24 w-full bg-slate-50/50 rounded-xl overflow-hidden flex items-center justify-center border border-slate-50 group-hover/card:border-emerald-50/50 transition">
         {imageError || !imageUrl ? (
           <div className="flex flex-col items-center justify-center text-primary/30 bg-gradient-to-br from-emerald-50/40 to-teal-50/40 w-full h-full p-2">
@@ -90,6 +128,7 @@ export default function HomeCombos() {
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState<number | null>(null);
   const [successId, setSuccessId] = useState<number | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const addBatchMutation = useAddBatchToCart();
 
   useEffect(() => {
@@ -172,7 +211,7 @@ export default function HomeCombos() {
       </div>
 
       <div className="space-y-6">
-        {combos.map((combo) => {
+        {combos.slice(0, showAll ? combos.length : 2).map((combo) => {
           const bundleTargets = (combo.targets || []).filter(
             (t) => t.target_type === "bundle_item" && t.product
           );
@@ -283,36 +322,75 @@ export default function HomeCombos() {
                     })}
                   </div>
 
-                  {/* Mobile Layout (scrollable row) */}
-                  <div className="relative block sm:hidden">
-                    <div className="flex gap-3 overflow-x-auto pb-4 pt-1 snap-x snap-mandatory no-scrollbar">
-                      {bundleTargets.map((target) => {
-                        const p = target.product as any;
-                        const productDetailPath = `/products/${p.slug || toSlug(p.name)}`;
-                        const hasExtraPrice = target.extra_value !== null && Number(target.extra_value) > 0;
-                        const productComboPrice = hasExtraPrice 
-                          ? Number(target.extra_value) 
-                          : (combo.discount_type === "percentage" 
-                              ? Number(p.price_retail) * (1 - Number(combo.discount_value) / 100) 
-                              : Number(p.price_retail) - (Number(combo.discount_value) / bundleTargets.length));
+                  {/* Mobile Layout (scrollable row if > 3 items, otherwise side-by-side row) */}
+                  <div className="block sm:hidden">
+                    {bundleTargets.length > 3 ? (
+                      <div className="relative">
+                        <div className="flex gap-3 overflow-x-auto pb-4 pt-1 snap-x snap-mandatory no-scrollbar">
+                          {bundleTargets.map((target, index) => {
+                            const p = target.product as any;
+                            const productDetailPath = `/products/${p.slug || toSlug(p.name)}`;
+                            const hasExtraPrice = target.extra_value !== null && Number(target.extra_value) > 0;
+                            const productComboPrice = hasExtraPrice 
+                              ? Number(target.extra_value) 
+                              : (combo.discount_type === "percentage" 
+                                  ? Number(p.price_retail) * (1 - Number(combo.discount_value) / 100) 
+                                  : Number(p.price_retail) - (Number(combo.discount_value) / bundleTargets.length));
 
-                        return (
-                          <ComboProductCard
-                            key={p.id}
-                            p={p}
-                            productComboPrice={productComboPrice}
-                            productDetailPath={productDetailPath}
-                            formatVND={formatVND}
-                            isMobile={true}
-                          />
-                        );
-                      })}
-                    </div>
-                    {/* Swipe indicator */}
-                    <div className="mt-1 flex items-center justify-end text-[10px] font-bold text-neutral-400 gap-0.5">
-                      <span>Vuốt ngang xem trọn bộ</span>
-                      <ChevronRight className="h-3.5 w-3.5 animate-pulse" />
-                    </div>
+                            return (
+                              <div key={p.id} className="flex items-center gap-1.5 snap-start shrink-0">
+                                {index > 0 && (
+                                  <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs">
+                                    <Plus size={10} className="stroke-[3]" />
+                                  </div>
+                                )}
+                                <ComboProductCard
+                                  p={p}
+                                  productComboPrice={productComboPrice}
+                                  productDetailPath={productDetailPath}
+                                  formatVND={formatVND}
+                                  isMobile={true}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="mt-1 flex items-center justify-end text-[10px] font-bold text-neutral-400 gap-0.5">
+                          <span>Vuốt ngang xem trọn bộ</span>
+                          <ChevronRight className="h-3.5 w-3.5 animate-pulse" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-1.5 py-1">
+                        {bundleTargets.map((target, index) => {
+                          const p = target.product as any;
+                          const productDetailPath = `/products/${p.slug || toSlug(p.name)}`;
+                          const hasExtraPrice = target.extra_value !== null && Number(target.extra_value) > 0;
+                          const productComboPrice = hasExtraPrice 
+                            ? Number(target.extra_value) 
+                            : (combo.discount_type === "percentage" 
+                                ? Number(p.price_retail) * (1 - Number(combo.discount_value) / 100) 
+                                : Number(p.price_retail) - (Number(combo.discount_value) / bundleTargets.length));
+
+                          return (
+                            <div key={p.id} className="flex items-center gap-1.5">
+                              {index > 0 && (
+                                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs">
+                                  <Plus size={10} className="stroke-[3]" />
+                                </div>
+                              )}
+                              <ComboProductCard
+                                p={p}
+                                productComboPrice={productComboPrice}
+                                productDetailPath={productDetailPath}
+                                formatVND={formatVND}
+                                isMobile={true}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -402,6 +480,18 @@ export default function HomeCombos() {
           );
         })}
       </div>
+
+      {combos.length > 2 && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowAll(!showAll)}
+            className="inline-flex items-center gap-2 rounded-full border border-primary px-6 py-2.5 text-xs font-black uppercase tracking-wider text-primary bg-white hover:bg-emerald-50 active:scale-95 transition-all shadow-xs cursor-pointer"
+          >
+            {showAll ? "Thu gọn danh sách" : `Xem thêm ${combos.length - 2} Combo khác`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

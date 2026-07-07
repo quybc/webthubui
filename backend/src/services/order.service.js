@@ -142,7 +142,7 @@ const createOrder = async (requester, payload) => {
     let discount_id = null;
 
     if (payload?.discount_code) {
-      const discount = await discountService.validateDiscount(payload.discount_code, total);
+      const discount = await discountService.validateDiscount(payload.discount_code, total, requester, orderItemsPayload);
       discount_id = discount.id;
 
       if (discount.discount_type === "percentage") {
@@ -185,6 +185,19 @@ const createOrder = async (requester, payload) => {
   });
 
   const order = await orderRepository.findOrderById(createdOrder.id);
+  
+  // Gửi thông báo đơn hàng thành công qua Zalo ZNS (chạy ngầm)
+  const zaloService = require("./zalo.service");
+  zaloService.sendOrderNotification(order).catch((err) => {
+    console.error("[ZALO] Failed to send order success notification:", err);
+  });
+  
+  // Tính lại hạng VIP cho người dùng (chạy ngầm)
+  const loyaltyService = require("./loyalty.service");
+  loyaltyService.recalculateUserLevel(userId).catch(() => {});
+  const customerMasterService = require("./customerMaster.service");
+  customerMasterService.syncFromWebUserId(userId).catch(() => {});
+
   return order;
 };
 
@@ -216,6 +229,13 @@ const updateOrderStatus = async (orderId, status, requester) => {
   if (!validStatuses.includes(status)) throw new AppError("Invalid status", 400);
 
   await orderRepository.updateOrderStatus(orderId, status);
+
+  // Tính lại hạng VIP cho người dùng (chạy ngầm)
+  const loyaltyService = require("./loyalty.service");
+  loyaltyService.recalculateUserLevel(order.user_id).catch(() => {});
+  const customerMasterService = require("./customerMaster.service");
+  customerMasterService.syncFromWebUserId(order.user_id).catch(() => {});
+
   return { id: orderId, status };
 };
 
@@ -323,4 +343,3 @@ module.exports = {
   updateOrderStatus,
   getDashboardStats,
 };
-

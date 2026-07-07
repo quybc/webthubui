@@ -6,13 +6,13 @@ const CUSTOMER_TYPES = ["retail", "wholesale"];
 
 const validateRegisterPayload = (payload) => {
   const full_name = String(payload?.full_name || "").trim();
-  const email = String(payload?.email || "").trim();
+  const phone = String(payload?.phone || "").trim();
   const password = String(payload?.password || "");
   const customer_type = String(payload?.customer_type || "").trim().toLowerCase();
   const company_name = String(payload?.company_name || "").trim();
 
-  if (!full_name || !email || !password) {
-    return "full_name, email, password are required";
+  if (!full_name || !phone || !password) {
+    return "full_name, phone, password are required";
   }
 
   if (!customer_type) return "customer_type is required";
@@ -58,9 +58,9 @@ const logout = async (req, res, next) => {
 
 const forgotPassword = async (req, res, next) => {
   try {
-    const { email } = req.body || {};
-    const result = await authService.sendForgotPasswordOtp(email);
-    return sendSuccess(res, result, "Mã OTP đã được gửi về email của bạn", 200);
+    const { phone } = req.body || {};
+    const result = await authService.sendForgotPasswordOtp(phone);
+    return sendSuccess(res, result, "Mã OTP đã được gửi về số điện thoại Zalo của bạn", 200);
   } catch (err) {
     return next(err);
   }
@@ -68,8 +68,8 @@ const forgotPassword = async (req, res, next) => {
 
 const verifyResetOtp = async (req, res, next) => {
   try {
-    const { email, otp_code } = req.body || {};
-    const result = await authService.verifyResetOtp({ email, otp_code });
+    const { phone, otp_code } = req.body || {};
+    const result = await authService.verifyResetOtp({ phone, otp_code });
     return sendSuccess(res, result, "Mã xác thực chính xác", 200);
   } catch (err) {
     return next(err);
@@ -78,8 +78,8 @@ const verifyResetOtp = async (req, res, next) => {
 
 const resetPassword = async (req, res, next) => {
   try {
-    const { email, otp_code, new_password } = req.body || {};
-    const result = await authService.resetPassword({ email, otp_code, new_password });
+    const { phone, otp_code, new_password } = req.body || {};
+    const result = await authService.resetPassword({ phone, otp_code, new_password });
     return sendSuccess(res, result, "Đặt lại mật khẩu thành công", 200);
   } catch (err) {
     return next(err);

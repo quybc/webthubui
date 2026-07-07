@@ -163,6 +163,7 @@ export default function PromotionForm({ promotion, onSuccess, onCancel }: Promot
     max_discount_amount: promotion?.max_discount_amount || null,
     shipping_max_value: promotion?.shipping_max_value || null,
     customer_segment: promotion?.customer_segment || "all",
+    allowed_membership_levels: promotion?.allowed_membership_levels || "all",
     target_type: promotion?.target_type || "all_products",
     auto_apply: promotion?.auto_apply ?? false,
     status: promotion?.status || "active",
@@ -485,6 +486,85 @@ export default function PromotionForm({ promotion, onSuccess, onCancel }: Promot
               <option value="retail">Chỉ khách mua lẻ (Retail Segment)</option>
               <option value="wholesale">Chỉ khách mua sỉ (Wholesale Segment)</option>
             </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Hạng thành viên được áp dụng</label>
+            <div className="flex flex-wrap items-center gap-4 mt-2 h-10">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.allowed_membership_levels === "all"}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setFormData(prev => ({ ...prev, allowed_membership_levels: "all" }));
+                    } else {
+                      setFormData(prev => ({ ...prev, allowed_membership_levels: "Silver,Gold,Platinum" }));
+                    }
+                  }}
+                  className="rounded border-slate-300 text-[#12372d] focus:ring-[#12372d] h-4 w-4"
+                />
+                Tất cả hạng
+              </label>
+
+              {formData.allowed_membership_levels !== "all" && (
+                <>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.allowed_membership_levels.split(",").includes("Silver")}
+                      onChange={(e) => {
+                        let levels = formData.allowed_membership_levels.split(",").filter(Boolean);
+                        if (e.target.checked) {
+                          levels.push("Silver");
+                        } else {
+                          levels = levels.filter(l => l !== "Silver");
+                        }
+                        setFormData(prev => ({ ...prev, allowed_membership_levels: levels.join(",") }));
+                      }}
+                      className="rounded border-slate-300 text-[#12372d] focus:ring-[#12372d] h-4 w-4"
+                    />
+                    Bạc (Silver)
+                  </label>
+
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.allowed_membership_levels.split(",").includes("Gold")}
+                      onChange={(e) => {
+                        let levels = formData.allowed_membership_levels.split(",").filter(Boolean);
+                        if (e.target.checked) {
+                          levels.push("Gold");
+                        } else {
+                          levels = levels.filter(l => l !== "Gold");
+                        }
+                        setFormData(prev => ({ ...prev, allowed_membership_levels: levels.join(",") }));
+                      }}
+                      className="rounded border-slate-300 text-[#12372d] focus:ring-[#12372d] h-4 w-4"
+                    />
+                    Vàng (Gold)
+                  </label>
+
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.allowed_membership_levels.split(",").includes("Platinum")}
+                      onChange={(e) => {
+                        let levels = formData.allowed_membership_levels.split(",").filter(Boolean);
+                        if (e.target.checked) {
+                          levels.push("Platinum");
+                        } else {
+                          levels = levels.filter(l => l !== "Platinum");
+                        }
+                        setFormData(prev => ({ ...prev, allowed_membership_levels: levels.join(",") }));
+                      }}
+                      className="rounded border-slate-300 text-[#12372d] focus:ring-[#12372d] h-4 w-4"
+                    />
+                    Bạch Kim (Platinum)
+                  </label>
+                </>
+              )}
+            </div>
           </div>
 
           <div>

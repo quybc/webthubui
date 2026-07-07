@@ -10,6 +10,9 @@ const Profile = sequelize.define(
     gender: { type: DataTypes.STRING(20), allowNull: true },
     phone: { type: DataTypes.STRING(30), allowNull: true },
     address: { type: DataTypes.STRING(255), allowNull: true },
+    customer_level: { type: DataTypes.STRING(50), allowNull: false, defaultValue: "Silver" },
+    accumulated_spending: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0.00 },
+    total_orders: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   },
   {
     tableName: "profiles",

@@ -9,6 +9,8 @@ const roleMiddleware = require("../middlewares/role.middleware");
 const { ROLES } = require("../utils/constants");
 const { SystemSetting } = require("../models");
 const { sendSuccess } = require("../utils/response");
+const customerMasterService = require("../services/customerMaster.service");
+const zaloCampaignService = require("../services/zaloCampaign.service");
 
 // GET /api/settings/public
 router.get("/settings/public", async (req, res, next) => {
@@ -230,6 +232,295 @@ router.post(
       return next(err);
     }
   }
+);
+
+// POST /api/admin/settings/test-email
+router.post(
+  "/admin/settings/test-email",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        return res.status(400).json({ success: false, message: "Email nhận test là bắt buộc" });
+      }
+      const emailService = require("../services/email.service");
+      const result = await emailService.sendResetPasswordOtpEmail({
+        email: email.trim(),
+        otpCode: "123456",
+      });
+      if (result.stub) {
+        return res.status(200).json({
+          success: true,
+          message: "Email SMTP chưa được cấu hình đầy đủ. Tin nhắn được ghi vào log (MAIL_STUB).",
+          data: result
+        });
+      }
+      return sendSuccess(res, result, "Gửi thử email xác thực thành công!", 200);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+// POST /api/admin/settings/test-zalo
+router.post(
+  "/admin/settings/test-zalo",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const { phone } = req.body;
+      if (!phone) {
+        return res.status(400).json({ success: false, message: "Số điện thoại nhận test là bắt buộc" });
+      }
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.sendOtpZns(phone.trim(), "123456");
+      if (result.stub) {
+        return res.status(200).json({
+          success: true,
+          message: "Zalo chưa được cấu hình. Tin nhắn được ghi vào log (ZALO_OTP_STUB).",
+          data: result
+        });
+      }
+      if (!result.success) {
+        return res.status(400).json({
+          success: false,
+          message: result.message || "Gửi thử tin nhắn Zalo thất bại",
+          error: result
+        });
+      }
+      return sendSuccess(res, result, "Gửi thử tin nhắn Zalo thành công!", 200);
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+// GET /api/admin/settings/zalo-templates
+router.get(
+  "/admin/settings/zalo-templates",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const templates = await zaloService.getTemplates();
+      return sendSuccess(res, templates, "Lấy danh sách Zalo templates thành công", 200);
+    } catch (err) {
+      console.warn("[ZALO] Failed to fetch templates:", err.message);
+      return res.status(200).json({
+        success: true,
+        data: [],
+        message: err.message || "Không có quyền truy cập danh sách mẫu tin nhắn từ Zalo",
+        error: true
+      });
+    }
+  }
+);
+
+// POST /api/admin/settings/zalo-broadcast
+router.post(
+  "/admin/settings/zalo-broadcast",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const { target, templateId, templateData } = req.body;
+      if (!templateId) {
+        return res.status(400).json({ success: false, message: "Template ID là bắt buộc" });
+      }
+
+      const { User, Profile, Role } = require("../models");
+      const whereClause = {};
+      const include = [{ model: Profile, as: "Profile" }];
+      if (target === "retail") {
+        include.push({ model: Role, where: { name: ROLES.RETAIL_CUSTOMER }, required: true });
+      } else if (target === "wholesale") {
+        include.push({ model: Role, where: { name: ROLES.WHOLESALE_CUSTOMER }, required: true });
+      }
+
+      const customers = await User.findAll({
+        where: whereClause,
+        include,
+      });
+
+      const targets = customers
+        .map(c => ({
+          phone: c.Profile?.phone ? c.Profile.phone.trim() : null,
+          name: c.Profile?.full_name || "Khách hàng"
+        }))
+        .filter(t => t.phone);
+
+      if (targets.length === 0) {
+        return res.status(200).json({
+          success: true,
+          message: "Không tìm thấy khách hàng nào có số điện thoại phù hợp bộ lọc.",
+          data: { successCount: 0, failCount: 0, stubCount: 0, total: 0 }
+        });
+      }
+
+      const zaloService = require("../services/zalo.service");
+      let successCount = 0;
+      let failCount = 0;
+      let stubCount = 0;
+      const details = [];
+
+      for (const t of targets) {
+        try {
+          const personalizedData = { ...templateData };
+          // Thay thế động tên khách hàng
+          if (personalizedData.customer_name !== undefined) {
+            personalizedData.customer_name = t.name;
+          }
+          if (personalizedData.name !== undefined) {
+            personalizedData.name = t.name;
+          }
+
+          const resZalo = await zaloService.sendZnsNotification(t.phone, templateId, personalizedData);
+          if (resZalo.stub) {
+            stubCount++;
+          } else if (resZalo.success) {
+            successCount++;
+          } else {
+            failCount++;
+          }
+          details.push({ phone: t.phone, success: resZalo.success || false, stub: resZalo.stub || false });
+        } catch (err) {
+          failCount++;
+          details.push({ phone: t.phone, success: false, error: err.message });
+        }
+      }
+
+      return sendSuccess(
+        res,
+        { successCount, failCount, stubCount, total: targets.length, details },
+        `Đã gửi chiến dịch thành công đến ${successCount + stubCount}/${targets.length} khách hàng`,
+        200
+      );
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.get(
+  "/admin/customer-masters",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const result = await customerMasterService.listCustomers(req.query || {});
+      return sendSuccess(res, result, "Lấy danh sách khách hợp nhất thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.patch(
+  "/admin/customer-masters/:id",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const result = await customerMasterService.updateCustomer(Number(req.params.id), req.body || {});
+      return sendSuccess(res, result, "Cập nhật khách hợp nhất thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
+  "/admin/zalo/preview-recipients",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const result = await zaloCampaignService.previewRecipients(req.body || {});
+      return sendSuccess(res, result, "Preview số lượng người nhận thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.get(
+  "/admin/zalo/template-bindings",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (_req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.listBindings();
+      return sendSuccess(res, result, "Lấy danh sách template binding thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
+  "/admin/zalo/template-bindings",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.saveBinding(req.body || {});
+      return sendSuccess(res, result, "Lưu template binding thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.delete(
+  "/admin/zalo/template-bindings/:code",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      await zaloService.deleteBinding(req.params.code);
+      return sendSuccess(res, { code: req.params.code }, "Xóa template binding thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
+  "/admin/zalo/preview-payload",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const result = await zaloCampaignService.previewPayload(req.body || {});
+      return sendSuccess(res, result, "Preview payload thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
+  "/admin/zalo/send-campaign",
+  authenticate,
+  roleMiddleware(ROLES.ADMIN),
+  async (req, res, next) => {
+    try {
+      const result = await zaloCampaignService.sendCampaign({
+        ...req.body,
+        executed_by_user_id: req.user?.id || null,
+      });
+      return sendSuccess(res, result, "Gửi chiến dịch Zalo thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
 );
 
 module.exports = router;

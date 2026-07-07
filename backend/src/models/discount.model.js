@@ -99,6 +99,12 @@ const Discount = sequelize.define(
       defaultValue: 0,
       comment: "Số lần đã sử dụng"
     },
+    allowed_membership_levels: {
+      type: DataTypes.STRING(255),
+      allowNull: false,
+      defaultValue: "all",
+      comment: "Các hạng thành viên được phép áp dụng (Silver, Gold, Platinum hoặc all)"
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

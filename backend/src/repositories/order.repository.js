@@ -103,7 +103,7 @@ const listOrdersForUser = async (userId) => {
 const findOrderById = async (id) => {
   return Order.findByPk(id, {
     include: [
-      { model: User },
+      { model: User, include: [{ model: Profile }] },
       { model: OrderItem, include: [{ model: Product }] },
       { model: Discount },
     ],

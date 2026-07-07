@@ -24,6 +24,7 @@ const list = async ({
   is_flash_sale,
   apply_for_retail,
   apply_for_wholesale,
+  sort_by,
 } = {}) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
@@ -60,10 +61,21 @@ const list = async ({
     where.price_retail = { ...(where.price_retail || {}), [Op.lte]: Number(max_price) };
   }
 
+  let order = [["id", "DESC"]];
+  if (sort_by === "price_asc") {
+    order = [["price_retail", "ASC"]];
+  } else if (sort_by === "price_desc") {
+    order = [["price_retail", "DESC"]];
+  } else if (sort_by === "newest") {
+    order = [["createdAt", "DESC"]];
+  } else if (sort_by === "bestseller") {
+    order = [["id", "ASC"]];
+  }
+
   const { rows, count } = await Product.findAndCountAll({
     where,
     include: [{ model: Category }, { model: Brand }],
-    order: [["id", "DESC"]],
+    order,
     offset: (safePage - 1) * safeLimit,
     limit: safeLimit,
   });

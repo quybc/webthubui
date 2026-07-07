@@ -19,6 +19,13 @@ const DiscountTarget = require("./discountTarget.model");
 const DiscountUsage = require("./discountUsage.model");
 const SystemSetting = require("./systemSetting.model");
 const OtpVerification = require("./otpVerification.model");
+const PancakeConfig = require("./pancakeConfig.model");
+const PancakeCustomer = require("./pancakeCustomer.model");
+const Wishlist = require("./wishlist.model");
+const Address = require("./address.model");
+const CustomerMaster = require("./customerMaster.model");
+const MessageTemplateBinding = require("./messageTemplateBinding.model");
+const ZaloCampaignRun = require("./zaloCampaignRun.model");
 
 Role.hasMany(User, { foreignKey: "role_id" });
 User.belongsTo(Role, { foreignKey: "role_id" });
@@ -75,6 +82,22 @@ DiscountUsage.belongsTo(Discount, { foreignKey: "discount_id" });
 Order.hasMany(DiscountUsage, { foreignKey: "order_id", as: "usages" });
 DiscountUsage.belongsTo(Order, { foreignKey: "order_id" });
 
+// Wishlist
+User.hasMany(Wishlist, { foreignKey: "user_id" });
+Wishlist.belongsTo(User, { foreignKey: "user_id" });
+Product.hasMany(Wishlist, { foreignKey: "product_id", onDelete: "CASCADE" });
+Wishlist.belongsTo(Product, { foreignKey: "product_id" });
+
+// Address Book
+User.hasMany(Address, { foreignKey: "user_id" });
+Address.belongsTo(User, { foreignKey: "user_id" });
+
+User.hasOne(CustomerMaster, { foreignKey: "web_user_id" });
+CustomerMaster.belongsTo(User, { foreignKey: "web_user_id" });
+
+User.hasMany(ZaloCampaignRun, { foreignKey: "executed_by_user_id", as: "campaignRuns" });
+ZaloCampaignRun.belongsTo(User, { foreignKey: "executed_by_user_id", as: "executedBy" });
+
 module.exports = {
   sequelize,
   Role,
@@ -96,5 +119,13 @@ module.exports = {
   DiscountUsage,
   SystemSetting,
   OtpVerification,
+  PancakeConfig,
+  PancakeCustomer,
+  Wishlist,
+  Address,
+  CustomerMaster,
+  MessageTemplateBinding,
+  ZaloCampaignRun,
 };
+
 

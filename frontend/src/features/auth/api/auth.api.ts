@@ -3,7 +3,7 @@ import { api } from "@/lib/axios";
 import type { ApiResponse } from "@/types";
 
 type LoginPayload = {
-  email: string;
+  phone: string;
   password: string;
 };
 
@@ -12,7 +12,8 @@ type LoginData = {
   user: {
     id: number;
     role: string;
-    email: string;
+    email?: string;
+    phone?: string;
     full_name: string;
     wholesale_approved?: boolean;
   };
@@ -20,13 +21,13 @@ type LoginData = {
 
 export type RegisterPayload = {
   full_name: string;
-  email: string;
+  phone: string;
+  email?: string;
   password: string;
   customer_type: "retail" | "wholesale";
   company_name?: string;
   tax_code?: string;
   otp_code?: string;
-  phone?: string;
 };
 
 type RegisterData = {
@@ -75,14 +76,14 @@ export const registerCustomer = async (payload: RegisterPayload) => {
 };
 
 export type ResetPasswordPayload = {
-  email: string;
+  phone: string;
   otp_code: string;
   new_password: string;
 };
 
-export const forgotPassword = async (email: string) => {
+export const forgotPassword = async (phone: string) => {
   try {
-    const res = await api.post<ApiResponse<any>>("/api/auth/forgot-password", { email });
+    const res = await api.post<ApiResponse<any>>("/api/auth/forgot-password", { phone });
     if (!res.data.success) throw new Error(res.data.message);
     return res.data.data;
   } catch (error) {
@@ -93,7 +94,7 @@ export const forgotPassword = async (email: string) => {
   }
 };
 
-export const verifyResetOtp = async (payload: { email: string; otp_code: string }) => {
+export const verifyResetOtp = async (payload: { phone: string; otp_code: string }) => {
   try {
     const res = await api.post<ApiResponse<any>>("/api/auth/verify-reset-otp", payload);
     if (!res.data.success) throw new Error(res.data.message);

@@ -6,6 +6,7 @@ const userService = require("./user.service");
 const emailService = require("./email.service");
 const AppError = require("../utils/appError");
 const { ROLES } = require("../utils/constants");
+const { buildPhoneVariants } = require("../utils/phone");
 
 const toSafeUser = (userWithRole) => {
   return {
@@ -25,16 +26,16 @@ const toSafeUser = (userWithRole) => {
 const registerRetail = async (payload) => {
   const { full_name, email, password, phone } = payload || {};
 
-  if (!full_name || !email || !password) {
-    throw new AppError("full_name, email, password are required", 400);
+  if (!full_name || !phone || !password) {
+    throw new AppError("full_name, phone, password are required", 400);
   }
 
-  const existing = await userRepository.findByEmail(email);
-  if (existing) throw new AppError("Email đã được đăng ký", 409);
+  const existingPhone = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
+  if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
 
-  if (phone) {
-    const existingPhone = await userRepository.findByPhone(phone.trim());
-    if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
+  if (email && email.trim()) {
+    const existingEmail = await userRepository.findByEmail(email.trim());
+    if (existingEmail) throw new AppError("Email đã được đăng ký", 409);
   }
 
   const role = await userRepository.createRoleIfMissing(ROLES.RETAIL_CUSTOMER);
@@ -42,14 +43,16 @@ const registerRetail = async (payload) => {
 
   const user = await userRepository.create({
     full_name,
-    email,
+    email: email ? email.trim() : null,
     password_hash,
     role_id: role.id,
     wholesale_approved: false,
-    phone: phone ? phone.trim() : null,
+    phone: phone.trim(),
   });
 
   const created = await userRepository.findByIdWithRole(user.id);
+  const customerMasterService = require("./customerMaster.service");
+  await customerMasterService.syncFromWebUserId(user.id).catch(() => {});
   return toSafeUser(created);
 };
 
@@ -65,15 +68,15 @@ const register = async (payload) => {
 };
 
 const login = async (payload) => {
-  const { email, password } = payload || {};
-  if (!email || !password) throw new AppError("email, password are required", 400);
+  const { phone, password } = payload || {};
+  if (!phone || !password) throw new AppError("phone, password are required", 400);
 
-  const user = await userRepository.findByEmail(email);
-  if (!user) throw new AppError("Email hoặc mật khẩu không đúng", 401);
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
+  if (!user) throw new AppError("Số điện thoại hoặc mật khẩu không chính xác", 401);
   if (!user.is_active) throw new AppError("Tài khoản của bạn đã bị khóa hoặc xóa", 401);
 
   const ok = await bcrypt.compare(password, user.password_hash);
-  if (!ok) throw new AppError("Invalid credentials", 401);
+  if (!ok) throw new AppError("Số điện thoại hoặc mật khẩu không chính xác", 401);
 
   const userWithRole = await userRepository.findByIdWithRole(user.id);
   const token = jwt.sign(
@@ -92,30 +95,32 @@ const logout = async () => {
   return true;
 };
 
-const sendForgotPasswordOtp = async (email) => {
-  if (!email) throw new AppError("Email là bắt buộc", 400);
+const sendForgotPasswordOtp = async (phone) => {
+  if (!phone) throw new AppError("Số điện thoại là bắt buộc", 400);
   
-  const user = await userRepository.findByEmail(email.trim());
-  if (!user) throw new AppError("Không tìm thấy tài khoản với email này", 404);
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
+  if (!user) throw new AppError("Không tìm thấy tài khoản với số điện thoại này", 404);
 
   const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
   const expires_at = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
-  await userRepository.createOrUpdateOtp({ email: email.trim(), otp_code: otpCode, expires_at });
-  await emailService.sendResetPasswordOtpEmail({ email: email.trim(), otpCode });
+  await userRepository.createOrUpdateOtp({ phone: phone.trim(), otp_code: otpCode, expires_at });
+  
+  const zaloService = require("./zalo.service");
+  await zaloService.sendOtpZns(phone.trim(), otpCode);
 
-  return { success: true, message: "Mã xác thực đã được gửi qua email" };
+  return { success: true, message: "Mã OTP đã được gửi qua số điện thoại Zalo của bạn" };
 };
 
-const verifyResetOtp = async ({ email, otp_code }) => {
-  if (!email || !otp_code) {
-    throw new AppError("Email và mã OTP là bắt buộc", 400);
+const verifyResetOtp = async ({ phone, otp_code }) => {
+  if (!phone || !otp_code) {
+    throw new AppError("Số điện thoại và mã OTP là bắt buộc", 400);
   }
 
-  const user = await userRepository.findByEmail(email.trim());
-  if (!user) throw new AppError("Không tìm thấy tài khoản với email này", 404);
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
+  if (!user) throw new AppError("Không tìm thấy tài khoản với số điện thoại này", 404);
 
-  const otpRecord = await userRepository.findLatestOtp(email.trim());
+  const otpRecord = await userRepository.findLatestOtp(phone.trim());
   if (!otpRecord) {
     throw new AppError("Không tìm thấy mã xác thực hoặc mã đã hết hạn", 400);
   }
@@ -132,18 +137,18 @@ const verifyResetOtp = async ({ email, otp_code }) => {
   return { success: true, message: "Mã xác thực chính xác" };
 };
 
-const resetPassword = async ({ email, otp_code, new_password }) => {
-  if (!email || !otp_code || !new_password) {
-    throw new AppError("Email, mã OTP và mật khẩu mới là bắt buộc", 400);
+const resetPassword = async ({ phone, otp_code, new_password }) => {
+  if (!phone || !otp_code || !new_password) {
+    throw new AppError("Số điện thoại, mã OTP và mật khẩu mới là bắt buộc", 400);
   }
   if (new_password.length < 6) {
     throw new AppError("Mật khẩu mới phải có tối thiểu 6 ký tự", 400);
   }
 
-  const user = await userRepository.findByEmail(email.trim());
-  if (!user) throw new AppError("Không tìm thấy tài khoản với email này", 404);
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
+  if (!user) throw new AppError("Không tìm thấy tài khoản với số điện thoại này", 404);
 
-  const otpRecord = await userRepository.findLatestOtp(email.trim());
+  const otpRecord = await userRepository.findLatestOtp(phone.trim());
   if (!otpRecord) {
     throw new AppError("Không tìm thấy mã xác thực hoặc mã đã hết hạn", 400);
   }

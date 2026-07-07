@@ -1,5 +1,5 @@
 const { Op } = require("sequelize");
-const { User, Role, Profile, WholesaleApplication, WholesaleReviewHistory, Order, OtpVerification } = require("../models");
+const { sequelize, User, Role, Profile, WholesaleApplication, WholesaleReviewHistory, Order, OtpVerification, DiscountUsage, Cart, CartItem, OrderItem, Address, Wishlist } = require("../models");
 
 const findRoleByName = async (name) => {
   return Role.findOne({ where: { name } });
@@ -28,6 +28,20 @@ const findByPhone = async (phone) => {
   });
 };
 
+const findByPhoneVariants = async (phones) => {
+  const variants = Array.isArray(phones) ? phones.filter(Boolean) : [];
+  if (!variants.length) return null;
+  return User.findOne({
+    include: [
+      {
+        model: Profile,
+        where: { phone: { [Op.in]: variants } },
+        required: true,
+      },
+    ],
+  });
+};
+
 const findById = async (id) => {
   return User.findByPk(id, { include: [{ model: Profile }] });
 };
@@ -39,7 +53,7 @@ const findByIdWithRole = async (id) => {
 const create = async (payload) => {
   return User.create(
     {
-      email: payload.email,
+      email: payload.email || null,
       password_hash: payload.password_hash,
       role_id: payload.role_id,
       wholesale_approved: payload.wholesale_approved,
@@ -124,7 +138,78 @@ const updateById = async (id, payload) => {
 };
 
 const deleteById = async (id) => {
-  return User.destroy({ where: { id } });
+  const transaction = await sequelize.transaction();
+  try {
+    const user = await User.findByPk(id, { include: [{ model: Profile }] });
+    if (!user) {
+      await transaction.rollback();
+      return null;
+    }
+
+    const email = user.email;
+    const phone = user.Profile?.phone;
+
+    // Delete Profile
+    await Profile.destroy({ where: { user_id: id }, transaction });
+
+    // Delete Wholesale Review History (both direct and admin/customer roles)
+    await WholesaleReviewHistory.destroy({
+      where: {
+        [Op.or]: [
+          { user_id: id },
+          { admin_user_id: id }
+        ]
+      },
+      transaction
+    });
+
+    // Delete Wholesale Applications (and review history linked to them)
+    const apps = await WholesaleApplication.findAll({ where: { user_id: id }, transaction });
+    const appIds = apps.map(app => app.id);
+    if (appIds.length > 0) {
+      await WholesaleReviewHistory.destroy({ where: { application_id: appIds }, transaction });
+      await WholesaleApplication.destroy({ where: { user_id: id }, transaction });
+    }
+
+    // Delete Cart and Cart Items
+    const cart = await Cart.findOne({ where: { user_id: id }, transaction });
+    if (cart) {
+      await CartItem.destroy({ where: { cart_id: cart.id }, transaction });
+      await Cart.destroy({ where: { id: cart.id }, transaction });
+    }
+
+    // Delete Orders, Order Items, and Discount Usages
+    const orders = await Order.findAll({ where: { user_id: id }, transaction });
+    const orderIds = orders.map(order => order.id);
+    if (orderIds.length > 0) {
+      await DiscountUsage.destroy({ where: { order_id: orderIds }, transaction });
+      await OrderItem.destroy({ where: { order_id: orderIds }, transaction });
+      await Order.destroy({ where: { user_id: id }, transaction });
+    }
+
+    // Delete Wishlist
+    await Wishlist.destroy({ where: { user_id: id }, transaction });
+
+    // Delete Addresses
+    await Address.destroy({ where: { user_id: id }, transaction });
+
+    // Delete Otp Verifications
+    if (email) {
+      await OtpVerification.destroy({
+        where: { email },
+        transaction
+      });
+    }
+
+    // Delete User
+    const deletedCount = await User.destroy({ where: { id }, transaction });
+
+    await transaction.commit();
+    return deletedCount > 0;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 };
 
 const createWholesaleApplication = async (payload) => {
@@ -217,9 +302,12 @@ const getOrderSummariesByUserIds = async (userIds) => {
     where: { user_id: userIds },
     attributes: [
       "user_id",
-      [sequelize.fn("count", sequelize.col("id")), "total_orders"],
       [
-        sequelize.literal(`SUM(CASE WHEN status = 'completed' THEN total_amount ELSE 0 END)`),
+        sequelize.literal(`COUNT(CASE WHEN status != 'cancelled' THEN 1 END)`),
+        "total_orders"
+      ],
+      [
+        sequelize.literal(`SUM(CASE WHEN status IN ('confirmed', 'shipping', 'completed') THEN total_amount ELSE 0 END)`),
         "total_spending"
       ]
     ],
@@ -270,19 +358,49 @@ const getUserStats = async () => {
   };
 };
 
-const findLatestOtp = async (email) => {
+const findLatestOtp = async (param) => {
+  const where = {};
+  if (typeof param === "string") {
+    if (param.includes("@")) {
+      where.email = param;
+    } else {
+      where.phone = param;
+    }
+  } else if (param && typeof param === "object") {
+    if (param.email) where.email = param.email;
+    if (param.phone) where.phone = param.phone;
+  }
+
+  if (Object.keys(where).length === 0) return null;
+
   return OtpVerification.findOne({
-    where: { email },
+    where,
     order: [["createdAt", "DESC"]],
   });
 };
 
-const createOrUpdateOtp = async ({ email, otp_code, expires_at }) => {
-  const existing = await OtpVerification.findOne({ where: { email } });
-  if (existing) {
-    return existing.update({ otp_code, expires_at, is_verified: false });
+const createOrUpdateOtp = async (payload) => {
+  const where = {};
+  let email = null;
+  let phone = null;
+
+  if (payload && typeof payload === "object") {
+    email = payload.email || null;
+    phone = payload.phone || null;
   }
-  return OtpVerification.create({ email, otp_code, expires_at });
+
+  if (email) where.email = email;
+  if (phone) where.phone = phone;
+
+  if (Object.keys(where).length === 0) {
+    throw new Error("Email or Phone is required for OTP");
+  }
+
+  const existing = await OtpVerification.findOne({ where });
+  if (existing) {
+    return existing.update({ otp_code: payload.otp_code, expires_at: payload.expires_at, is_verified: false });
+  }
+  return OtpVerification.create({ email, phone, otp_code: payload.otp_code, expires_at: payload.expires_at });
 };
 
 module.exports = {
@@ -290,6 +408,7 @@ module.exports = {
   createRoleIfMissing,
   findByEmail,
   findByPhone,
+  findByPhoneVariants,
   findById,
   findByIdWithRole,
   create,

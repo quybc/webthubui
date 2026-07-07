@@ -19,15 +19,23 @@ import {
   Users,
   LogOut,
   Building,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  Link2,
 } from "lucide-react";
 import UserManagementPanel from "./user-management-panel";
 import ProductManagementPanel from "./product-management-panel";
 import OrderManagementPanel from "./order-management-panel";
 import BannerManager from "./banner-manager";
 import SystemSettingManager from "./system-setting-manager";
+import PancakeSyncPanel from "./pancake-sync-panel";
 import FaqManagement from "./faq-management";
 import BrandManagement from "./brand-management";
 import PromotionManagement from "../../promotion/components/promotion-management";
+import WholesaleVerificationPanel from "./wholesale-verification-panel";
 import { clearAuthSession } from "@/lib/auth";
 import type { AdminCategory, AdminProduct } from "../types/admin.types";
 import {
@@ -127,6 +135,7 @@ const LIST_LIMIT = 12;
 
 const formatMoney = (value: number) => value.toLocaleString("vi-VN") + "đ";
 const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+
 const toSlug = (text: string) =>
   String(text || "")
     .normalize("NFD")
@@ -171,11 +180,40 @@ export default function AdminDashboard() {
   }, [isDarkMode]);
 
   const [activeMenu, setActiveMenu] = useState<
-    "overview" | "categories" | "products" | "orders" | "users" | "settings" | "faqs" | "brands" | "promotions"
+    "overview" | "categories" | "products" | "orders" | "users" | "settings" | "faqs" | "brands" | "promotions" | "wholesale_verification"
   >(
     "overview",
   );
-  const [settingsTab, setSettingsTab] = useState<"banners" | "notifications" | "reviews" | "theme" | "footer">("banners");
+  const [settingsTab, setSettingsTab] = useState<
+    "banners" | "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "pancake"
+  >("banners");
+
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("admin_sidebar_collapsed") === "true";
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    localStorage.setItem("admin_sidebar_collapsed", String(isSidebarCollapsed));
+  }, [isSidebarCollapsed]);
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    sales: true,
+    products: true,
+    customers: false,
+    marketing: false,
+    integrations: false,
+    settings: false,
+  });
+
+  const toggleGroup = (groupKey: string) => {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
+  };
 
   const [productPage, setProductPage] = useState(1);
   const [productSearch, setProductSearch] = useState("");
@@ -527,6 +565,7 @@ export default function AdminDashboard() {
 
     return rows;
   }, [categories, categoryLookup]);
+
   const isImageLimitReached = productImages.length >= MAX_PRODUCT_IMAGES;
   const parentCategorySlugPreview = toSlug(parentCategoryForm.watch("name"));
   const childCategorySlugPreview = toSlug(childCategoryForm.watch("name"));
@@ -572,151 +611,425 @@ export default function AdminDashboard() {
     return `${date.getDate()} Tháng ${date.getMonth() + 1}, ${date.getFullYear()}`;
   }, []);
 
+  interface MenuSubItem {
+    id: string;
+    label: string;
+    badge?: number;
+    action: () => void;
+    isActive: boolean;
+  }
 
+  interface MenuGroup {
+    id: string;
+    label: string;
+    icon: React.ComponentType<any>;
+    action?: () => void;
+    isActive?: boolean;
+    badge?: number;
+    submenus?: MenuSubItem[];
+  }
+
+  const menuGroups: MenuGroup[] = useMemo(() => {
+    return [
+      {
+        id: "overview",
+        label: "Tổng quan",
+        icon: LayoutDashboard,
+        action: () => setActiveMenu("overview"),
+        isActive: activeMenu === "overview",
+      },
+      {
+        id: "sales",
+        label: "Đơn hàng & Vận chuyển",
+        icon: ShoppingBag,
+        submenus: [
+          {
+            id: "orders",
+            label: "Quản lý Đơn Hàng",
+            badge: stats?.todayOrders && stats.todayOrders > 0 ? stats.todayOrders : undefined,
+            action: () => setActiveMenu("orders"),
+            isActive: activeMenu === "orders",
+          },
+        ],
+      },
+      {
+        id: "products",
+        label: "Quản lý Sản Phẩm",
+        icon: Package,
+        submenus: [
+          {
+            id: "products_list",
+            label: "Tất cả sản phẩm",
+            badge: stats?.totalLowStockProductsCount && stats.totalLowStockProductsCount > 0 ? stats.totalLowStockProductsCount : undefined,
+            action: () => setActiveMenu("products"),
+            isActive: activeMenu === "products",
+          },
+          {
+            id: "categories",
+            label: "Quản lý danh mục",
+            action: () => setActiveMenu("categories"),
+            isActive: activeMenu === "categories",
+          },
+          {
+            id: "brands",
+            label: "Quản lý thương hiệu",
+            action: () => setActiveMenu("brands"),
+            isActive: activeMenu === "brands",
+          },
+        ],
+      },
+      {
+        id: "customers",
+        label: "Khách hàng & B2B",
+        icon: Users,
+        submenus: [
+          {
+            id: "users_list",
+            label: "Khách hàng & Nhân viên",
+            action: () => setActiveMenu("users"),
+            isActive: activeMenu === "users",
+          },
+          {
+            id: "wholesale_verify",
+            label: "Phê duyệt Khách sỉ B2B",
+            badge: userStats?.pendingWholesaleApplications && userStats.pendingWholesaleApplications > 0 ? userStats.pendingWholesaleApplications : undefined,
+            action: () => setActiveMenu("wholesale_verification"),
+            isActive: activeMenu === "wholesale_verification",
+          },
+        ],
+      },
+      {
+        id: "marketing",
+        label: "Tiếp thị & Khuyến mãi",
+        icon: Tags,
+        submenus: [
+          {
+            id: "promotions",
+            label: "Chương trình khuyến mãi",
+            action: () => setActiveMenu("promotions"),
+            isActive: activeMenu === "promotions",
+          },
+          {
+            id: "banners",
+            label: "Banners & Quảng cáo",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("banners");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "banners",
+          },
+          {
+            id: "reviews",
+            label: "Đánh giá khách hàng",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("reviews");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "reviews",
+          },
+        ],
+      },
+      {
+        id: "integrations",
+        label: "Kết nối & Tích hợp",
+        icon: Link2,
+        submenus: [
+          {
+            id: "pancake",
+            label: "Đồng bộ Pancake",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("pancake");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "pancake",
+          },
+          {
+            id: "zalo",
+            label: "Zalo CRM & ZNS",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("zalo");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "zalo",
+          },
+          {
+            id: "chatbot",
+            label: "Kịch bản Chatbot FAQ",
+            action: () => setActiveMenu("faqs"),
+            isActive: activeMenu === "faqs",
+          },
+        ],
+      },
+      {
+        id: "settings",
+        label: "Cấu hình & Thiết lập",
+        icon: Settings,
+        submenus: [
+          {
+            id: "general_notifications",
+            label: "Cài đặt chung & Popup",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("notifications");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "notifications",
+          },
+          {
+            id: "email_smtp",
+            label: "SMTP & Email",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("email");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "email",
+          },
+          {
+            id: "theme_favicon",
+            label: "Giao diện & Favicon",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("theme");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "theme",
+          },
+          {
+            id: "footer_config",
+            label: "Cấu hình Footer",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("footer");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "footer",
+          },
+        ],
+      },
+    ];
+  }, [activeMenu, settingsTab, stats, userStats]);
 
   return (
-    <div className={`admin-theme-container ${isDarkMode ? "dark" : ""} rounded-2xl border border-[#dbe7e4] bg-[#f4f7f6] p-3 shadow-sm`}>
-      <div className="grid gap-4 xl:grid-cols-[220px_1fr]">
-        <aside className="flex min-h-[680px] flex-col justify-between rounded-2xl border border-[#dbe7e4] bg-white p-3">
+    <div className={`admin-theme-container ${isDarkMode ? "dark" : ""} rounded-2xl border border-[#dbe7e4] dark:border-[#2b4c43] bg-[#f4f7f6] dark:bg-[#0c1613] p-3 shadow-sm`}>
+      <div className={`grid gap-4 transition-all duration-300 ${isSidebarCollapsed ? "xl:grid-cols-[64px_1fr]" : "xl:grid-cols-[240px_1fr]"}`}>
+        <aside className={`flex min-h-[680px] flex-col justify-between rounded-2xl border border-[#dbe7e4] dark:border-[#2b4c43] bg-white dark:bg-[#11221e] p-3 transition-all duration-300 ${isSidebarCollapsed ? "w-16" : "w-60"}`}>
           <div>
-            <div className="mb-4 rounded-xl bg-[#edf4f2] px-3 py-2">
-              <p className="text-sm font-bold text-[#1f3f38]">Thu Bùi</p>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#4f8a7e]">
-                Medical Beauty
-              </p>
-            </div>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setActiveMenu("overview")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "overview" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <LayoutDashboard size={16} />
-                Tổng quan
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("categories")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "categories" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <Tags size={16} />
-                Quản lý danh mục
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("products")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "products" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <Package size={16} />
-                Quản lý sản phẩm
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("orders")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "orders" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <ShoppingBag size={16} />
-                Quản lý đơn
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("users")}
-                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "users" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <Users size={16} />
-                  Quản lý người dùng
+            {/* Header / Shop Info */}
+            <div className={`mb-4 rounded-xl bg-[#edf4f2] dark:bg-[#1a382e] p-3 transition-all duration-300 flex items-center ${isSidebarCollapsed ? "justify-center" : "gap-3"}`}>
+              {isSidebarCollapsed ? (
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1f6a52] text-white text-xs font-bold shadow-sm">
+                  TB
                 </div>
-                {userStats && userStats.pendingWholesaleApplications > 0 && (
-                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white animate-pulse">
-                    {userStats.pendingWholesaleApplications}
-                  </span>
-                )}
-              </button>
+              ) : (
+                <div className="flex items-center gap-3 w-full">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#1f6a52] text-white text-sm font-bold shadow-sm">
+                    TB
+                  </div>
+                  <div className="overflow-hidden">
+                    <p className="text-sm font-bold text-[#1f3f38] dark:text-emerald-400 truncate leading-tight">Thu Bùi</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#4f8a7e] dark:text-[#4fac99] truncate mt-0.5">
+                      Medical Beauty
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
 
-              <button
-                type="button"
-                onClick={() => setActiveMenu("brands")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "brands" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <Package size={16} />
-                Quản lý Thương hiệu
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("faqs")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "faqs" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <Settings size={16} />
-                Quản lý Chatbot
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("promotions")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "promotions" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <Tags size={16} />
-                Quản lý Khuyến mãi
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMenu("settings")}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                  activeMenu === "settings" ? "bg-[#1f6a52] text-white" : "text-[#2b3f39] hover:bg-[#eef4f2]"
-                }`}
-              >
-                <Settings size={16} />
-                Cài đặt
-              </button>
+            {/* Menu groups */}
+            <div className="space-y-1">
+              {menuGroups.map((group) => {
+                const hasSub = !!group.submenus;
+                const isGroupActive = group.isActive || (group.submenus && group.submenus.some(sub => sub.isActive));
+                const isGroupOpen = openGroups[group.id];
+                const Icon = group.icon;
+
+                // Check if this group has any notification badge
+                const groupBadgeCount = group.submenus 
+                  ? group.submenus.reduce((acc, sub) => acc + (sub.badge || 0), 0)
+                  : (group.badge || 0);
+
+                if (isSidebarCollapsed) {
+                  // Collapsed sidebar rendering (Icons with hover flyout)
+                  return (
+                    <div key={group.id} className="relative group/menu flex justify-center py-1">
+                      <button
+                        type="button"
+                        onClick={group.action || (() => toggleGroup(group.id))}
+                        className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors relative ${
+                          isGroupActive
+                            ? "bg-[#1f6a52] text-white shadow-sm"
+                            : "text-[#2b3f39] dark:text-slate-355 hover:bg-[#eef4f2] dark:hover:bg-[#1a382e]"
+                        }`}
+                      >
+                        <Icon size={18} />
+                        
+                        {/* Little badge on the icon */}
+                        {groupBadgeCount > 0 && (
+                          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[8px] font-bold text-white shadow-sm">
+                            {groupBadgeCount}
+                          </span>
+                        )}
+                      </button>
+
+                      {/* HOVER FLYOUT MENU */}
+                      <div className="absolute left-full top-0 ml-3 z-55 hidden group-hover/menu:block w-52 rounded-xl border border-slate-200 dark:border-[#2b4c43] bg-white dark:bg-[#162a24] p-2.5 shadow-xl transition-all duration-200">
+                        <div className="px-2.5 py-1.5 font-bold text-xs text-[#4f8a7e] dark:text-emerald-400 border-b border-slate-100 dark:border-slate-800 mb-1.5 flex items-center justify-between">
+                          <span>{group.label}</span>
+                          {groupBadgeCount > 0 && (
+                            <span className="rounded bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-450 px-1.5 py-0.5 text-[10px] font-bold">
+                              {groupBadgeCount}
+                            </span>
+                          )}
+                        </div>
+                        {hasSub && group.submenus ? (
+                          <div className="space-y-0.5">
+                            {group.submenus.map((sub) => (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={sub.action}
+                                className={`w-full text-left flex items-center justify-between px-2.5 py-2 text-xs font-semibold rounded-md transition-colors ${
+                                  sub.isActive
+                                    ? "bg-[#edf4f2] text-[#1f6a52] dark:bg-[#1a382e] dark:text-emerald-400"
+                                    : "text-slate-655 dark:text-slate-350 hover:bg-[#f4f7f6] dark:hover:bg-[#203c34]"
+                                }`}
+                              >
+                                <span>{sub.label}</span>
+                                {sub.badge && sub.badge > 0 && (
+                                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                                    {sub.badge}
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={group.action}
+                            className="w-full text-left px-2.5 py-2 text-xs font-semibold text-slate-655 dark:text-slate-350 hover:bg-[#f4f7f6] dark:hover:bg-[#203c34] rounded-md transition-colors"
+                          >
+                            Đi tới {group.label}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                // Expanded sidebar rendering
+                return (
+                  <div key={group.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={group.action || (() => toggleGroup(group.id))}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                        !hasSub && isGroupActive
+                          ? "bg-[#1f6a52] text-white shadow-sm"
+                          : "text-[#2b3f39] dark:text-slate-355 hover:bg-[#eef4f2] dark:hover:bg-[#1a382e]"
+                      } ${hasSub && isGroupActive ? "text-[#1f6a52] dark:text-emerald-400 font-bold" : ""}`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Icon size={18} className={isGroupActive && hasSub ? "text-[#1f6a52] dark:text-emerald-400" : ""} />
+                        <span className="truncate">{group.label}</span>
+                      </div>
+                      
+                      {hasSub ? (
+                        <div className="flex items-center gap-1.5">
+                          {groupBadgeCount > 0 && !isGroupOpen && (
+                            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white animate-pulse">
+                              {groupBadgeCount}
+                            </span>
+                          )}
+                          {isGroupOpen ? <ChevronUp size={14} className="opacity-60" /> : <ChevronDown size={14} className="opacity-60" />}
+                        </div>
+                      ) : (
+                        groupBadgeCount > 0 && (
+                          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white animate-pulse">
+                            {groupBadgeCount}
+                          </span>
+                        )
+                      )}
+                    </button>
+
+                    {/* Submenu rendering under parent item */}
+                    {hasSub && isGroupOpen && group.submenus && (
+                      <div className="ml-4 pl-3.5 space-y-1 border-l border-[#dbe7e4] dark:border-[#2b4c43] transition-all">
+                        {group.submenus.map((sub) => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={sub.action}
+                            className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
+                              sub.isActive
+                                ? "bg-[#edf4f2] text-[#1f6a52] dark:bg-[#1a382e] dark:text-emerald-400"
+                                : "text-[#5f766f] dark:text-slate-400 hover:bg-[#f4f7f6] dark:hover:bg-[#1c322c] hover:text-[#2b3f39] dark:hover:text-white"
+                            }`}
+                          >
+                            <span className="truncate">{sub.label}</span>
+                            {sub.badge && sub.badge > 0 && (
+                              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                                {sub.badge}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              clearAuthSession();
-              router.replace("/login");
-            }}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#dbe7e4] px-3 py-2 text-sm font-semibold text-[#a83f52] hover:bg-[#fff1f4]"
-          >
-            <LogOut size={16} />
-            Đăng xuất
-          </button>
+          {/* Bottom actions (Collapse toggle & Logout) */}
+          <div className="mt-4 space-y-2 pt-2 border-t border-[#dbe7e4] dark:border-[#2b4c43]">
+            {/* Collapse / Expand Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#dbe7e4] dark:border-[#2b4c43] px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-[#f4f7f6] dark:hover:bg-[#1a382e] transition-colors"
+              title={isSidebarCollapsed ? "Mở rộng Sidebar" : "Thu gọn Sidebar"}
+            >
+              {isSidebarCollapsed ? (
+                <ChevronRight size={16} />
+              ) : (
+                <>
+                  <ChevronLeft size={16} />
+                  <span>Thu gọn sidebar</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearAuthSession();
+                router.replace("/login");
+              }}
+              className={`flex w-full items-center justify-center gap-2 rounded-lg border border-[#dbe7e4] dark:border-[#2b4c43] px-3 py-2 text-sm font-semibold text-[#a83f52] hover:bg-[#fff1f4] dark:hover:bg-[#3d1820] transition-colors ${
+                isSidebarCollapsed ? "px-1" : ""
+              }`}
+            >
+              <LogOut size={16} className="shrink-0" />
+              {!isSidebarCollapsed && <span>Đăng xuất</span>}
+            </button>
+          </div>
         </aside>
 
         <section className="space-y-4">
-          <header className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#dbe7e4] bg-white p-3">
-            <div className="min-w-64 flex-1 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-sm text-neutral-500">
+          <header className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#dbe7e4] dark:border-[#2b4c43] bg-white dark:bg-[#11221e] p-3">
+            <div className="min-w-64 flex-1 rounded-lg border border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc] dark:bg-slate-950 px-3 py-2 text-sm text-neutral-500 dark:text-slate-400">
               Tìm kiếm khách hàng, đơn hàng...
             </div>
-            <button type="button" className="rounded-lg bg-[#f8fafc] p-2 text-[#2b3f39]">
+            <button type="button" className="rounded-lg bg-[#f8fafc] dark:bg-slate-900 p-2 text-[#2b3f39] dark:text-slate-300">
               <Bell size={16} />
             </button>
             <button
               type="button"
               onClick={() => setIsDarkMode(!isDarkMode)}
-              className="rounded-lg bg-[#f8fafc] p-2 text-[#2b3f39] hover:bg-slate-100 transition-colors"
+              className="rounded-lg bg-[#f8fafc] dark:bg-slate-900 p-2 text-[#2b3f39] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               title={isDarkMode ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}
             >
               {isDarkMode ? <Sun size={16} /> : <MoonStar size={16} />}
             </button>
-            <span className="rounded-lg bg-[#edf4f2] px-3 py-2 text-xs font-semibold uppercase text-[#1f6a52]">
+            <span className="rounded-lg bg-[#edf4f2] dark:bg-[#1a382e] px-3 py-2 text-xs font-semibold uppercase text-[#1f6a52] dark:text-emerald-400">
               {todayFormatted}
             </span>
           </header>
@@ -724,10 +1037,6 @@ export default function AdminDashboard() {
           {activeMenu === "overview" ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-3xl font-bold text-[#1e2f2a]">Tổng Quan Quản Trị</h2>
-                  <p className="text-sm text-[#4b635c]">Xin chào, hệ thống đang hoạt động ổn định với hiệu suất tốt.</p>
-                </div>
                 <button
                   type="button"
                   onClick={() => setActiveMenu("orders")}
@@ -735,6 +1044,16 @@ export default function AdminDashboard() {
                 >
                   <Plus size={16} />
                   Quản lý Đơn Hàng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveMenu("settings");
+                    setSettingsTab("pancake");
+                  }}
+                  className="hidden"
+                >
+                  Đồng bộ Pancake
                 </button>
               </div>
 
@@ -894,6 +1213,10 @@ export default function AdminDashboard() {
 
           {activeMenu === "users" ? <UserManagementPanel /> : null}
 
+          {activeMenu === "wholesale_verification" ? (
+            <WholesaleVerificationPanel />
+          ) : null}
+
           {activeMenu === "settings" ? (
             <div className="space-y-4">
               <div className="flex flex-wrap border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-2 gap-1">
@@ -956,6 +1279,8 @@ export default function AdminDashboard() {
               <div>
                 {settingsTab === "banners" ? (
                   <BannerManager />
+                ) : settingsTab === "pancake" ? (
+                  <PancakeSyncPanel />
                 ) : (
                   <SystemSettingManager activeTab={settingsTab} />
                 )}

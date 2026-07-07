@@ -3,6 +3,7 @@ const AppError = require("../utils/appError");
 const { ROLES } = require("../utils/constants");
 const bcrypt = require("bcrypt");
 const { sendWholesaleReviewEmail, sendOtpEmail } = require("./email.service");
+const { buildPhoneVariants } = require("../utils/phone");
 
 const seedRoles = async () => {
   const roles = [ROLES.ADMIN, ROLES.RETAIL_CUSTOMER, ROLES.WHOLESALE_CUSTOMER];
@@ -38,9 +39,6 @@ const buildUserRows = async (users) => {
   const latestApplications = await userRepository.listLatestWholesaleApplicationsByUserIds(userIds);
   const latestAppByUserId = new Map(latestApplications.map((app) => [app.user_id, app]));
 
-  const orderSummaries = await userRepository.getOrderSummariesByUserIds(userIds);
-  const orderSummaryByUserId = new Map(orderSummaries.map((s) => [Number(s.user_id), s]));
-
   return users.map((u) => {
     const customer_type = mapCustomerType(u.Role?.name);
     const latestApplication = latestAppByUserId.get(u.id);
@@ -50,16 +48,9 @@ const buildUserRows = async (users) => {
       wholesaleStatus: latestApplication?.status,
     });
 
-    const orderSummary = orderSummaryByUserId.get(u.id);
-    const total_orders = orderSummary ? Number(orderSummary.total_orders) : 0;
-    const total_spending = orderSummary ? Number(orderSummary.total_spending || 0) : 0;
-
-    let customer_level = "Silver";
-    if (total_spending >= 20000000) {
-      customer_level = "Platinum";
-    } else if (total_spending >= 5000000) {
-      customer_level = "Gold";
-    }
+    const total_orders = Number(u.Profile?.total_orders || 0);
+    const total_spending = Number(u.Profile?.accumulated_spending || 0);
+    const customer_level = u.Profile?.customer_level || "Silver";
 
     return {
       id: u.id,
@@ -167,17 +158,9 @@ const getUser = async (id) => {
     wholesaleStatus: app?.status,
   });
 
-  const orderSummaries = await userRepository.getOrderSummariesByUserIds([user.id]);
-  const orderSummary = orderSummaries[0];
-  const total_orders = orderSummary ? Number(orderSummary.total_orders) : 0;
-  const total_spending = orderSummary ? Number(orderSummary.total_spending || 0) : 0;
-
-  let customer_level = "Silver";
-  if (total_spending >= 20000000) {
-    customer_level = "Platinum";
-  } else if (total_spending >= 5000000) {
-    customer_level = "Gold";
-  }
+  const total_orders = Number(user.Profile?.total_orders || 0);
+  const total_spending = Number(user.Profile?.accumulated_spending || 0);
+  const customer_level = user.Profile?.customer_level || "Silver";
 
   return {
     id: user.id,
@@ -260,7 +243,8 @@ const updateUser = async (id, payload) => {
         : ROLES.RETAIL_CUSTOMER;
     const role = await userRepository.createRoleIfMissing(roleName);
     updatePayload.role_id = role.id;
-    updatePayload.wholesale_approved = payload.customer_type === "retail";
+    // Đổi trực tiếp từ Admin: Phê duyệt sỉ ngay lập tức nếu chọn nhóm wholesale
+    updatePayload.wholesale_approved = payload.customer_type === "wholesale";
   }
 
   if (payload?.account_status) {
@@ -274,44 +258,52 @@ const updateUser = async (id, payload) => {
   }
 
   const updated = await userRepository.updateById(id, updatePayload);
-  const roleName = updated.Role?.name;
+  const loyaltyService = require("./loyalty.service");
+  await loyaltyService.recalculateUserLevel(updated.id);
+  const customerMasterService = require("./customerMaster.service");
+  await customerMasterService.syncFromWebUserId(updated.id).catch(() => {});
+  const refreshedUser = await userRepository.findByIdWithRole(id);
+
+  const roleName = refreshedUser.Role?.name;
   const customerType = mapCustomerType(roleName);
-  if (customerType === "wholesale" && payload?.account_status) {
-    const latest = (await userRepository.listLatestWholesaleApplicationsByUserIds([updated.id]))[0];
+  if (customerType === "wholesale") {
+    // Nếu đổi sang wholesale mà không truyền account_status, tự động hiểu là đã được phê duyệt (approved)
+    const targetStatus = payload?.account_status || "approved";
+    const latest = (await userRepository.listLatestWholesaleApplicationsByUserIds([refreshedUser.id]))[0];
     if (latest) {
       await userRepository.updateWholesaleApplicationById(latest.id, {
-        status: payload.account_status,
-        note: payload.note || latest.note || null,
+        status: targetStatus,
+        note: payload?.note || latest.note || null,
       });
     } else {
       await userRepository.createWholesaleApplication({
-        user_id: updated.id,
-        company_name: payload.company_name || updated.Profile?.full_name,
-        tax_code: payload.tax_code || null,
-        status: payload.account_status,
-        note: payload.note || null,
+        user_id: refreshedUser.id,
+        company_name: payload?.company_name || refreshedUser.Profile?.full_name,
+        tax_code: payload?.tax_code || null,
+        status: targetStatus,
+        note: payload?.note || null,
       });
     }
   }
-  const app = (await userRepository.listLatestWholesaleApplicationsByUserIds([updated.id]))[0] || null;
+  const app = (await userRepository.listLatestWholesaleApplicationsByUserIds([refreshedUser.id]))[0] || null;
   const account_status = mapAccountStatus({
     customerType,
-    wholesaleApproved: Boolean(updated.wholesale_approved),
+    wholesaleApproved: Boolean(refreshedUser.wholesale_approved),
     wholesaleStatus: app?.status,
   });
   return {
-    id: updated.id,
-    full_name: updated.Profile?.full_name,
-    email: updated.email,
-    phone: updated.Profile?.phone,
-    address: updated.Profile?.address,
-    gender: updated.Profile?.gender,
-    role: updated.Role?.name,
+    id: refreshedUser.id,
+    full_name: refreshedUser.Profile?.full_name,
+    email: refreshedUser.email,
+    phone: refreshedUser.Profile?.phone,
+    address: refreshedUser.Profile?.address,
+    gender: refreshedUser.Profile?.gender,
+    role: refreshedUser.Role?.name,
     customer_type: customerType,
-    wholesale_approved: Boolean(updated.wholesale_approved),
+    wholesale_approved: Boolean(refreshedUser.wholesale_approved),
     account_status,
-    is_active: Boolean(updated.is_active),
-    created_at: updated.createdAt,
+    is_active: Boolean(refreshedUser.is_active),
+    created_at: refreshedUser.createdAt,
   };
 };
 
@@ -321,10 +313,10 @@ const deleteUser = async (id) => {
   return true;
 };
 
-const sendWholesaleOtp = async ({ email }) => {
-  if (!email) throw new AppError("Email is required", 400);
+const sendWholesaleOtp = async ({ phone }) => {
+  if (!phone) throw new AppError("Phone is required", 400);
 
-  const existing = await userRepository.findByEmail(email);
+  const existing = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
   if (existing) {
     const userWithRole = await userRepository.findByIdWithRole(existing.id);
     if (userWithRole?.Role?.name === ROLES.WHOLESALE_CUSTOMER || userWithRole?.wholesale_approved) {
@@ -335,18 +327,20 @@ const sendWholesaleOtp = async ({ email }) => {
   const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
   const expires_at = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
-  await userRepository.createOrUpdateOtp({ email, otp_code: otpCode, expires_at });
-  await sendOtpEmail({ email, otpCode });
+  await userRepository.createOrUpdateOtp({ phone: phone.trim(), otp_code: otpCode, expires_at });
+  
+  const zaloService = require("./zalo.service");
+  await zaloService.sendOtpZns(phone.trim(), otpCode);
 
-  return { success: true, message: "Mã xác thực đã được gửi qua email" };
+  return { success: true, message: "Mã xác thực đã được gửi qua số điện thoại Zalo của bạn" };
 };
 
-const verifyWholesaleOtp = async ({ email, otp_code }) => {
-  if (!email || !otp_code) {
-    throw new AppError("Email và mã OTP là bắt buộc", 400);
+const verifyWholesaleOtp = async ({ phone, otp_code }) => {
+  if (!phone || !otp_code) {
+    throw new AppError("Số điện thoại và mã OTP là bắt buộc", 400);
   }
 
-  const otpRecord = await userRepository.findLatestOtp(email);
+  const otpRecord = await userRepository.findLatestOtp(phone.trim());
   if (!otpRecord) {
     throw new AppError("Không tìm thấy mã xác thực hoặc đã hết hạn", 400);
   }
@@ -361,12 +355,12 @@ const verifyWholesaleOtp = async ({ email, otp_code }) => {
   return { success: true, message: "Mã xác thực chính xác" };
 };
 
-const _verifyOtpInternal = async (email, otpCode) => {
+const _verifyOtpInternal = async (phone, otpCode) => {
   if (process.env.NODE_ENV === "test") return;
   if (!otpCode) {
     throw new AppError("Mã xác thực OTP là bắt buộc", 400);
   }
-  const otpRecord = await userRepository.findLatestOtp(email);
+  const otpRecord = await userRepository.findLatestOtp(phone.trim());
   if (!otpRecord) {
     throw new AppError("Không tìm thấy mã xác thực hoặc đã hết hạn", 400);
   }
@@ -380,35 +374,37 @@ const _verifyOtpInternal = async (email, otpCode) => {
 
 const registerWholesale = async (payload) => {
   const { full_name, email, password, company_name, tax_code } = payload || {};
-
-  if (!full_name || !email || !password || !company_name) {
-    throw new AppError("full_name, email, password, company_name are required", 400);
-  }
-
-  const existing = await userRepository.findByEmail(email);
-  if (existing) throw new AppError("Email đã được đăng ký", 409);
-
   const phone = payload.rep_phone || payload.phone;
-  if (phone) {
-    const existingPhone = await userRepository.findByPhone(phone.trim());
-    if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
+
+  if (!full_name || !phone || !password || !company_name) {
+    throw new AppError("full_name, phone, password, company_name are required", 400);
   }
 
-  // Validate OTP in production/development
-  await _verifyOtpInternal(email, payload.otp_code);
+  const existingPhone = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
+  if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
+
+  if (email && email.trim()) {
+    const existingEmail = await userRepository.findByEmail(email.trim());
+    if (existingEmail) throw new AppError("Email đã được đăng ký", 409);
+  }
+
+  // Validate OTP in production/development using phone number
+  await _verifyOtpInternal(phone, payload.otp_code);
 
   const role = await userRepository.createRoleIfMissing(ROLES.WHOLESALE_CUSTOMER);
   const password_hash = await bcrypt.hash(password, 10);
 
   const user = await userRepository.create({
     full_name,
-    email,
+    email: email ? email.trim() : null,
     password_hash,
     role_id: role.id,
     wholesale_approved: false,
-    phone: phone ? phone.trim() : null,
+    phone: phone.trim(),
     address: payload.detailed_address || null,
   });
+  const customerMasterService = require("./customerMaster.service");
+  await customerMasterService.syncFromWebUserId(user.id).catch(() => {});
 
   const storePhotosString = Array.isArray(payload.store_photos)
     ? payload.store_photos.join(",")
@@ -635,6 +631,8 @@ const _processWholesaleApplication = async (applicationId, reviewerId, status, n
     wholesale_approved: status === "approved",
     role_id: role.id,
   });
+  const customerMasterService = require("./customerMaster.service");
+  await customerMasterService.syncFromWebUserId(updatedApp.user_id).catch(() => {});
 
   const user = await userRepository.findByIdWithRole(updatedApp.user_id);
   await userRepository.createWholesaleReviewHistory({

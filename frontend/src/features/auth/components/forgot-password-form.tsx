@@ -7,10 +7,10 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { forgotPassword, verifyResetOtp, resetPassword } from "@/features/auth/api/auth.api";
-import { Check, Mail, Lock, KeyRound, Loader2, ArrowLeft } from "lucide-react";
+import { Check, Lock, KeyRound, Loader2, ArrowLeft, Phone } from "lucide-react";
 
 const step1Schema = z.object({
-  email: z.string().email("Email không hợp lệ"),
+  phone: z.string().regex(/^[0-9+]{9,15}$/, "Số điện thoại không hợp lệ"),
 });
 
 const step2Schema = z.object({
@@ -38,14 +38,14 @@ type Step3Values = z.infer<typeof step3Schema>;
 
 export default function ForgotPasswordForm() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [cooldown, setCooldown] = useState(0);
 
   const step1Form = useForm<Step1Values>({
     resolver: zodResolver(step1Schema),
-    defaultValues: { email: "" },
+    defaultValues: { phone: "" },
   });
 
   const step2Form = useForm<Step2Values>({
@@ -68,7 +68,7 @@ export default function ForgotPasswordForm() {
   const sendOtpMutation = useMutation({
     mutationFn: forgotPassword,
     onSuccess: (_, variables) => {
-      setEmail(variables);
+      setPhone(variables);
       setStep(2);
       setErrorMsg("");
       setCooldown(60); // 60s cooldown
@@ -103,13 +103,13 @@ export default function ForgotPasswordForm() {
 
   const handleSendOtp = (values: Step1Values) => {
     setErrorMsg("");
-    sendOtpMutation.mutate(values.email);
+    sendOtpMutation.mutate(values.phone);
   };
 
   const handleVerifyOtp = (values: Step2Values) => {
     setErrorMsg("");
     verifyOtpMutation.mutate({
-      email,
+      phone,
       otp_code: values.otp_code.trim(),
     });
   };
@@ -117,7 +117,7 @@ export default function ForgotPasswordForm() {
   const handleResetPassword = (values: Step3Values) => {
     setErrorMsg("");
     resetPasswordMutation.mutate({
-      email,
+      phone,
       otp_code: otpCode,
       new_password: values.new_password,
     });
@@ -135,22 +135,22 @@ export default function ForgotPasswordForm() {
         <form onSubmit={step1Form.handleSubmit(handleSendOtp)} className="space-y-4">
           <h2 className="text-2xl font-bold text-foreground">Quên mật khẩu?</h2>
           <p className="text-xs text-neutral-500 leading-normal">
-            Nhập email của bạn dưới đây. Chúng tôi sẽ gửi mã OTP xác thực gồm 6 chữ số về Gmail để bạn xác thực tài khoản.
+            Nhập số điện thoại của bạn dưới đây. Chúng tôi sẽ gửi mã OTP xác thực gồm 6 chữ số qua Zalo để bạn xác thực tài khoản.
           </p>
 
           <div>
-            <label className="mb-1 block text-xs font-bold text-slate-500 uppercase tracking-wider">Email tài khoản</label>
+            <label className="mb-1 block text-xs font-bold text-slate-500 uppercase tracking-wider">Số điện thoại tài khoản</label>
             <div className="relative">
-              <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+              <Phone className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
               <input
-                type="email"
-                placeholder="you@example.com"
+                type="text"
+                placeholder="Ví dụ: 0987654321"
                 className="w-full rounded-xl border border-border py-3 pl-10 pr-4 text-sm focus:border-primary focus:outline-none"
-                {...step1Form.register("email")}
+                {...step1Form.register("phone")}
               />
             </div>
-            {step1Form.formState.errors.email && (
-              <p className="mt-1 text-xs text-red-600">{step1Form.formState.errors.email.message}</p>
+            {step1Form.formState.errors.phone && (
+              <p className="mt-1 text-xs text-red-600">{step1Form.formState.errors.phone.message}</p>
             )}
           </div>
 
@@ -174,7 +174,7 @@ export default function ForgotPasswordForm() {
         <form onSubmit={step2Form.handleSubmit(handleVerifyOtp)} className="space-y-4">
           <h2 className="text-2xl font-bold text-foreground">Xác nhận mã OTP</h2>
           <p className="text-xs text-neutral-500 leading-normal">
-            Mã OTP đã được gửi về hòm thư <strong className="text-slate-800">{email}</strong>. Vui lòng kiểm tra hộp thư và nhập mã xác nhận 6 số bên dưới.
+            Mã OTP đã được gửi đến số điện thoại Zalo <strong className="text-slate-800">{phone}</strong>. Vui lòng kiểm tra tin nhắn Zalo và nhập mã xác nhận 6 số bên dưới.
           </p>
 
           <div>
@@ -213,12 +213,12 @@ export default function ForgotPasswordForm() {
               className="font-semibold text-neutral-500 hover:underline flex items-center gap-1 hover:cursor-pointer"
             >
               <ArrowLeft size={12} />
-              Quay lại email
+              Quay lại nhập SĐT
             </button>
             <button
               type="button"
               disabled={cooldown > 0 || sendOtpMutation.isPending}
-              onClick={() => sendOtpMutation.mutate(email)}
+              onClick={() => sendOtpMutation.mutate(phone)}
               className="font-semibold text-primary hover:underline disabled:opacity-50 hover:cursor-pointer"
             >
               {cooldown > 0 ? `Gửi lại mã (${cooldown}s)` : "Gửi lại mã OTP"}

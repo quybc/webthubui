@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAddToCart } from "@/features/cart/hooks/use-cart";
 import { getAuthToken } from "@/lib/auth";
+import { Heart } from "lucide-react";
+import { useWishlistIds, useToggleWishlist } from "@/features/user/hooks/use-wishlist";
 
 type AddToCartActionsProps = {
   productId: number;
@@ -16,6 +18,15 @@ export default function AddToCartActions({ productId }: AddToCartActionsProps) {
   const router = useRouter();
   const { mutate: addToCart, isPending } = useAddToCart();
   const [quantity] = useState(1);
+
+  const { data: wishlistIds } = useWishlistIds();
+  const toggleWishlistMutation = useToggleWishlist();
+  const isWishlisted = wishlistIds?.includes(productId) || false;
+
+  const handleToggleWishlist = () => {
+    if (!checkAuth()) return;
+    toggleWishlistMutation.mutate(productId);
+  };
 
   const checkAuth = () => {
     const token = getAuthToken();
@@ -60,7 +71,7 @@ export default function AddToCartActions({ productId }: AddToCartActionsProps) {
   };
 
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap gap-3 items-center">
       <button
         type="button"
         disabled={isPending}
@@ -76,6 +87,17 @@ export default function AddToCartActions({ productId }: AddToCartActionsProps) {
         className="rounded-lg border border-primary px-6 py-3 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-neutral-50 disabled:opacity-50"
       >
         Mua ngay
+      </button>
+      <button
+        type="button"
+        disabled={toggleWishlistMutation.isPending}
+        onClick={handleToggleWishlist}
+        className={`flex items-center justify-center rounded-lg border p-3.5 shadow-sm transition-all hover:bg-neutral-50 active:scale-95 disabled:opacity-50 ${
+          isWishlisted ? "border-red-200 bg-red-50 text-red-500" : "border-neutral-300 text-neutral-500"
+        }`}
+        title={isWishlisted ? "Xóa khỏi mục yêu thích" : "Thêm vào mục yêu thích"}
+      >
+        <Heart size={18} className={isWishlisted ? "fill-red-500 text-red-500" : ""} />
       </button>
     </div>
   );

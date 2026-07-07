@@ -10,7 +10,7 @@ import { loginWithPassword } from "@/features/auth/api/auth.api";
 import { setAuthSession } from "@/lib/auth";
 
 const schema = z.object({
-  email: z.string().email("Email không hợp lệ"),
+  phone: z.string().regex(/^[0-9+]{9,15}$/, "Số điện thoại không hợp lệ"),
   password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự"),
 });
 
@@ -27,7 +27,7 @@ export default function LoginForm() {
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { phone: "", password: "" },
   });
 
   const loginMutation = useMutation({
@@ -53,21 +53,21 @@ export default function LoginForm() {
     <form className="space-y-4" onSubmit={form.handleSubmit((values) => loginMutation.mutate(values))}>
       <h2 className="text-2xl font-bold text-foreground">Đăng nhập tài khoản</h2>
       <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Email</label>
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Số điện thoại</label>
         <input
-          type="email"
-          placeholder="you@example.com"
-          className="w-full rounded-xl border border-border px-4 py-3"
-          {...form.register("email")}
+          type="text"
+          placeholder="Ví dụ: 0987654321"
+          className="w-full rounded-xl border border-border px-4 py-3 text-sm focus:border-primary focus:outline-none"
+          {...form.register("phone")}
         />
-        <p className="mt-1 text-xs text-red-600">{form.formState.errors.email?.message}</p>
+        <p className="mt-1 text-xs text-red-600">{form.formState.errors.phone?.message}</p>
       </div>
       <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Mật khẩu</label>
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Mật khẩu</label>
         <input
           type="password"
           placeholder="••••••••"
-          className="w-full rounded-xl border border-border px-4 py-3"
+          className="w-full rounded-xl border border-border px-4 py-3 text-sm focus:border-primary focus:outline-none"
           {...form.register("password")}
         />
         <p className="mt-1 text-xs text-red-600">{form.formState.errors.password?.message}</p>
@@ -83,13 +83,13 @@ export default function LoginForm() {
       <button
         type="submit"
         disabled={loginMutation.isPending}
-        className="w-full rounded-full bg-primary py-3 text-sm font-semibold text-white disabled:opacity-50"
+        className="w-full rounded-full bg-primary py-3 text-sm font-semibold text-white disabled:opacity-50 hover:bg-primary/95 transition-all"
       >
         {loginMutation.isPending ? "Đang đăng nhập..." : "Đăng nhập"}
       </button>
       <p className="text-sm text-neutral-600">
         Chưa có tài khoản?{" "}
-        <Link href="/register" className="font-semibold text-primary">
+        <Link href="/register" className="font-semibold text-primary hover:underline">
           Tạo tài khoản ngay
         </Link>
       </p>

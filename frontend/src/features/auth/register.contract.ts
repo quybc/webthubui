@@ -4,7 +4,7 @@ import type { RegisterPayload } from "@/features/auth/api/auth.api";
 export const registerSchema = z
   .object({
     full_name: z.string().min(2, "Họ và tên tối thiểu 2 ký tự"),
-    email: z.string().email("Email không hợp lệ"),
+    email: z.string().email("Email không hợp lệ").optional().or(z.literal("")),
     password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự"),
     confirm_password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự"),
     phone: z.string().regex(/^[0-9+]{9,15}$/, "Số điện thoại không hợp lệ"),
@@ -46,11 +46,14 @@ export type RegisterFormValues = z.infer<typeof registerSchema>;
 export const buildRegisterPayload = (values: RegisterFormValues): RegisterPayload => {
   const payload: RegisterPayload = {
     full_name: values.full_name.trim(),
-    email: values.email.trim(),
+    phone: values.phone.trim(),
     password: values.password,
     customer_type: values.customer_type,
-    phone: values.phone.trim(),
   };
+
+  if (values.email && values.email.trim()) {
+    payload.email = values.email.trim();
+  }
 
   if (values.customer_type === "wholesale") {
     payload.company_name = String(values.company_name || "").trim();

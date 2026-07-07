@@ -298,6 +298,14 @@ const ensureDiscountsSchemaCompatibility = async () => {
       allowNull: true,
     });
   }
+
+  if (!columns.allowed_membership_levels) {
+    await qi.addColumn("discounts", "allowed_membership_levels", {
+      type: DataTypes.STRING(255),
+      allowNull: false,
+      defaultValue: "all",
+    });
+  }
 };
 
 const ensureWholesaleApplicationsSchemaCompatibility = async () => {
@@ -337,6 +345,112 @@ const ensureWholesaleApplicationsSchemaCompatibility = async () => {
   await ensureColumn("reviewed_by", { type: DataTypes.INTEGER, allowNull: true });
 };
 
+const ensurePancakeCustomersSchemaCompatibility = async () => {
+  try {
+    const qi = sequelize.getQueryInterface();
+    const columns = await qi.describeTable("pancake_customers");
+
+    const ensureColumn = async (target, options) => {
+      if (columns[target]) return;
+      await qi.addColumn("pancake_customers", target, options);
+    };
+
+    await ensureColumn("order_count", { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 });
+    await ensureColumn("purchased_amount", { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0.00 });
+    await ensureColumn("last_order_at", { type: DataTypes.DATE, allowNull: true });
+    await ensureColumn("inserted_at", { type: DataTypes.DATE, allowNull: true });
+    await ensureColumn("is_approved", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+    await ensureColumn("is_active", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true });
+  } catch (err) {
+    // Table doesn't exist or other error, safe to ignore since sync() is called first
+  }
+};
+
+const ensureLoyaltyProfilesSchemaCompatibility = async () => {
+  try {
+    const qi = sequelize.getQueryInterface();
+    const columns = await qi.describeTable("profiles");
+
+    const ensureColumn = async (target, options) => {
+      if (columns[target]) return;
+      await qi.addColumn("profiles", target, options);
+    };
+
+    await ensureColumn("customer_level", { type: DataTypes.STRING(50), allowNull: false, defaultValue: "Silver" });
+    await ensureColumn("accumulated_spending", { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0.00 });
+    await ensureColumn("total_orders", { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 });
+  } catch (err) {
+    // safe to ignore
+  }
+};
+
+const ensureCustomerMasterSchemaCompatibility = async () => {
+  try {
+    const qi = sequelize.getQueryInterface();
+    const columns = await qi.describeTable("customer_masters");
+
+    const ensureColumn = async (target, options) => {
+      if (columns[target]) return;
+      await qi.addColumn("customer_masters", target, options);
+    };
+
+    await ensureColumn("phone_normalized", { type: DataTypes.STRING(20), allowNull: true });
+    await ensureColumn("source", { type: DataTypes.STRING(20), allowNull: false, defaultValue: "PANCAKE" });
+    await ensureColumn("has_web_account", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+    await ensureColumn("web_user_id", { type: DataTypes.INTEGER, allowNull: true });
+    await ensureColumn("pancake_customer_id", { type: DataTypes.STRING(100), allowNull: true });
+    await ensureColumn("zalo_opt_in_status", { type: DataTypes.STRING(20), allowNull: false, defaultValue: "unknown" });
+    await ensureColumn("can_receive_zalo_campaign", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true });
+    await ensureColumn("do_not_contact", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+    await ensureColumn("customer_tags", { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" });
+    await ensureColumn("imported_at", { type: DataTypes.DATE, allowNull: true });
+    await ensureColumn("last_sync_at", { type: DataTypes.DATE, allowNull: true });
+    await ensureColumn("last_campaign_at", { type: DataTypes.DATE, allowNull: true });
+    await ensureColumn("is_active", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true });
+  } catch (err) {}
+};
+
+const seedDefaultZaloBindings = async () => {
+  const zaloService = require("./services/zalo.service");
+  const defaults = [
+    {
+      code: "forgot_password_otp",
+      name: "OTP quên mật khẩu",
+      category: "transactional",
+      zalo_template_id: "OTP_TEMPLATE",
+      variable_mapping: {
+        otp: "context.otp",
+        code: "context.code",
+        otp_code: "context.otp_code",
+        expiry_minutes: "context.expiry_minutes",
+      },
+      default_values: {},
+      is_active: false,
+    },
+    {
+      code: "order_success",
+      name: "Thông báo đơn hàng thành công",
+      category: "transactional",
+      zalo_template_id: "ORDER_SUCCESS_TEMPLATE",
+      variable_mapping: {
+        order_code: "context.order_code",
+        customer_name: "context.customer_name",
+        total_amount: "context.total_amount",
+        order_date: "context.order_date",
+      },
+      default_values: {},
+      is_active: false,
+    },
+  ];
+
+  for (const item of defaults) {
+    const existing = await zaloService.getBinding(item.code);
+    if (!existing) {
+      await zaloService.saveBinding(item);
+    }
+  }
+};
+
 const start = async () => {
   ensureDir(path.join(process.cwd(), env.uploadDir));
   ensureDir(path.join(process.cwd(), env.uploadDir, "products"));
@@ -351,7 +465,11 @@ const start = async () => {
   await ensureOrdersSchemaCompatibility();
   await ensureDiscountsSchemaCompatibility();
   await ensureWholesaleApplicationsSchemaCompatibility();
+  await ensurePancakeCustomersSchemaCompatibility();
+  await ensureLoyaltyProfilesSchemaCompatibility();
+  await ensureCustomerMasterSchemaCompatibility();
   await userService.seedRoles();
+  await seedDefaultZaloBindings();
 
   const adminEmail = env.admin.email;
   const adminPassword = env.admin.password;
@@ -360,8 +478,10 @@ const start = async () => {
   const existing = await userRepository.findByEmail(adminEmail);
   const password_hash = await bcrypt.hash(adminPassword, 10);
 
+  let adminUserId = existing?.id || null;
+
   if (!existing) {
-    await userRepository.create({
+    const createdAdmin = await userRepository.create({
       full_name: adminFullName,
       email: adminEmail,
       password_hash,
@@ -369,6 +489,7 @@ const start = async () => {
       wholesale_approved: true,
       is_active: true,
     });
+    adminUserId = createdAdmin.id;
   } else {
     await userRepository.updateById(existing.id, {
       full_name: adminFullName,
@@ -377,7 +498,16 @@ const start = async () => {
       wholesale_approved: true,
       is_active: true,
     });
+    adminUserId = existing.id;
   }
+  const customerMasterService = require("./services/customerMaster.service");
+  if (adminUserId) {
+    await customerMasterService.syncFromWebUserId(adminUserId).catch(() => {});
+  }
+
+  // Khởi chạy các tác vụ sync Pancake chạy nền định kỳ
+  const pancakeService = require("./services/pancake.service");
+  pancakeService.initIntervalJobs();
 
   app.listen(env.port, () => {
     process.stdout.write(`Server running on port ${env.port}\n`);

@@ -3,11 +3,14 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ShoppingCart, Check } from "lucide-react";
+import { ShoppingCart, Check, Heart } from "lucide-react";
 import { useAuthInfo } from "@/features/auth/hooks/use-auth-info";
 import { resolveProductPrice } from "@/lib/product-pricing";
 import { useAddToCart } from "@/features/cart/hooks/use-cart";
 import type { ProductItem } from "@/features/product/types/product.types";
+import { useWishlistIds, useToggleWishlist } from "@/features/user/hooks/use-wishlist";
+import { getAuthToken } from "@/lib/auth";
+import { useRouter } from "next/navigation";
 
 type ProductCardProps = {
   product: ProductItem;
@@ -22,6 +25,23 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [added, setAdded] = useState(false);
   const { role, wholesaleApproved, isMounted } = useAuthInfo();
   const addToCartMutation = useAddToCart();
+  
+  const { data: wishlistIds } = useWishlistIds();
+  const toggleWishlistMutation = useToggleWishlist();
+  const router = useRouter();
+
+  const isWishlisted = wishlistIds?.includes(product.id) || false;
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!getAuthToken()) {
+      alert("Vui lòng đăng nhập để lưu sản phẩm yêu thích!");
+      router.push("/login");
+      return;
+    }
+    toggleWishlistMutation.mutate(product.id);
+  };
 
   const productDetailPath = `/products/${product.slug}`;
   const pricing = resolveProductPrice({
@@ -52,6 +72,21 @@ export default function ProductCard({ product }: ProductCardProps) {
               -{discountPercent}%
             </span>
           ) : null}
+          
+          <button
+            suppressHydrationWarning
+            type="button"
+            onClick={handleToggleWishlist}
+            disabled={toggleWishlistMutation.isPending}
+            className="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-md text-neutral-500 hover:text-red-500 transition-all hover:scale-105 active:scale-95"
+            title="Thêm vào mục yêu thích"
+          >
+            <Heart
+              size={15}
+              className={`${isWishlisted ? "fill-red-500 text-red-500" : "text-neutral-500"}`}
+            />
+          </button>
+
           <Image
             src={imageSrc}
             alt={product.name}

@@ -186,6 +186,7 @@ const listProducts = async (query, requester) => {
     includeInactive,
     is_active: parsedActive,
     is_flash_sale: parsedFlashSale,
+    sort_by: query?.sort_by,
     apply_for_retail: parsedFlashSale ? (!isWholesaleApproved ? true : undefined) : undefined,
     apply_for_wholesale: parsedFlashSale ? (isWholesaleApproved ? true : undefined) : undefined,
   });

@@ -27,6 +27,7 @@ export interface Promotion {
   usage_limit: number;
   usage_count: number;
   is_active: boolean;
+  allowed_membership_levels?: string;
   targets?: DiscountTarget[];
   created_at?: string;
   updated_at?: string;

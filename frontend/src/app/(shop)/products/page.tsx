@@ -4,6 +4,7 @@ import FilterSidebar from "@/components/shared/filter-sidebar";
 import ProductGrid from "@/components/shared/product-grid";
 import Pagination from "@/components/shared/pagination";
 import { listPublicProducts } from "@/features/product/api/product.api";
+import ProductSortBar from "@/components/shared/product-sort-bar";
 
 export const metadata = generateMetadata({
   title: "Tất cả sản phẩm | SHOP THU BÙI",
@@ -18,6 +19,7 @@ type ProductsPageProps = {
     brands?: string;
     min_price?: string;
     max_price?: string;
+    sort_by?: string;
   }>;
 };
 
@@ -25,6 +27,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const resolvedSearch = searchParams ? await searchParams : {};
   const page = Math.max(1, Number(resolvedSearch.page || 1));
   const search = String(resolvedSearch.search || "").trim();
+  const sort_by = resolvedSearch.sort_by || "popular";
+
   const { items, pagination } = await listPublicProducts({
     page,
     limit: 12,
@@ -32,6 +36,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     brand_ids: resolvedSearch.brands ? resolvedSearch.brands.split(",").map(Number) : undefined,
     min_price: resolvedSearch.min_price ? Number(resolvedSearch.min_price) : undefined,
     max_price: resolvedSearch.max_price ? Number(resolvedSearch.max_price) : undefined,
+    sort_by,
   });
 
   return (
@@ -50,35 +55,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                 Tìm thấy {pagination.total} sản phẩm
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-[#fafafa] p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-neutral-600">Sắp xếp theo:</span>
-                <button type="button" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white">
-                  Phổ biến
-                </button>
-                <button
-                  type="button"
-                  className="rounded-full border border-border bg-white px-3 py-1 text-xs font-semibold text-neutral-600"
-                >
-                  Bán chạy
-                </button>
-                <button
-                  type="button"
-                  className="rounded-full border border-border bg-white px-3 py-1 text-xs font-semibold text-neutral-600"
-                >
-                  Mới nhất
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-neutral-500">Giá:</span>
-                <select className="rounded-md border border-border bg-white px-3 py-1.5 text-sm">
-                  <option>Giá tăng dần</option>
-                  <option>Giá giảm dần</option>
-                  <option>Dưới 500.000đ</option>
-                  <option>Trên 500.000đ</option>
-                </select>
-              </div>
-            </div>
+            <ProductSortBar />
           </div>
           {items.length ? (
             <ProductGrid products={items} />

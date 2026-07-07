@@ -10,6 +10,7 @@ import {
   listWholesaleApplications,
   updateAdminUser,
   getAdminUserStats,
+  deleteAdminUser,
 } from "../api/admin.api";
 import type { AdminUser } from "../types/admin.types";
 import WholesaleApplicationDetail from "./wholesale-application-detail";
@@ -39,6 +40,7 @@ import {
   Award,
   ShieldAlert,
   DownloadCloud,
+  Trash2,
 } from "lucide-react";
 
 const LIMIT = 10;
@@ -168,6 +170,23 @@ export default function UserManagementPanel() {
       await qc.invalidateQueries({ queryKey: ["admin-user-stats"] });
       await qc.invalidateQueries({ queryKey: ["admin-wholesale-pending"] });
       await qc.invalidateQueries({ queryKey: ["admin-users-pending-list"] });
+    },
+  });
+
+  // Mutation to delete users
+  const deleteUserMutation = useMutation({
+    mutationFn: (id: number) => deleteAdminUser(id),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-users"] });
+      await qc.invalidateQueries({ queryKey: ["admin-user-detail"] });
+      await qc.invalidateQueries({ queryKey: ["admin-user-stats"] });
+      await qc.invalidateQueries({ queryKey: ["admin-wholesale-pending"] });
+      await qc.invalidateQueries({ queryKey: ["admin-users-pending-list"] });
+      setDetailUserId(null);
+      alert("Xóa người dùng thành công!");
+    },
+    onError: (err: any) => {
+      alert("Lỗi khi xóa người dùng: " + err.message);
     },
   });
 
@@ -652,6 +671,21 @@ export default function UserManagementPanel() {
                             >
                               <Award className="h-4 w-4" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const confirmed = window.confirm(
+                                  `Bạn có chắc chắn muốn xóa vĩnh viễn người dùng "${user.full_name}" khỏi hệ thống? Hành động này sẽ xóa toàn bộ đơn hàng, giỏ hàng, thông tin cá nhân liên quan và không thể khôi phục.`
+                                );
+                                if (confirmed) {
+                                  deleteUserMutation.mutate(user.id);
+                                }
+                              }}
+                              title="Xóa vĩnh viễn người dùng"
+                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 transition-all hover:bg-slate-50 hover:bg-rose-100/50"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -827,6 +861,21 @@ export default function UserManagementPanel() {
                         Đổi nhóm khách
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const confirmed = window.confirm(
+                          `Bạn có chắc chắn muốn xóa vĩnh viễn người dùng "${selectedUser.full_name}" khỏi hệ thống? Hành động này sẽ xóa toàn bộ đơn hàng, giỏ hàng, thông tin cá nhân liên quan và không thể khôi phục.`
+                        );
+                        if (confirmed) {
+                          deleteUserMutation.mutate(selectedUser.id);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-rose-200 bg-rose-50 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Xóa tài khoản vĩnh viễn
+                    </button>
                   </div>
                 </div>
               )}

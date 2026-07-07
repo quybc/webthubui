@@ -1,11 +1,9 @@
 const env = require("../config/env");
+const { SystemSetting } = require("../models");
 
-let cachedTransporter = null;
 let nodemailerModule = null;
 
 const getTransporter = async () => {
-  if (cachedTransporter) return cachedTransporter;
-  if (!env.smtp.host || !env.smtp.user || !env.smtp.pass) return null;
   if (!nodemailerModule) {
     try {
       nodemailerModule = require("nodemailer");
@@ -14,16 +12,47 @@ const getTransporter = async () => {
     }
   }
 
-  cachedTransporter = nodemailerModule.createTransport({
-    host: env.smtp.host,
-    port: env.smtp.port,
-    secure: env.smtp.secure,
+  // Fetch settings from DB
+  const keys = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_SECURE", "SMTP_FROM_EMAIL"];
+  const dbSettings = {};
+  try {
+    const settings = await SystemSetting.findAll({ where: { key: keys } });
+    settings.forEach((s) => {
+      dbSettings[s.key] = s.value;
+    });
+  } catch (err) {
+    console.error("[EMAIL] Error reading SMTP settings from DB:", err);
+  }
+
+  const host = dbSettings.SMTP_HOST || env.smtp.host;
+  const port = dbSettings.SMTP_PORT ? Number(dbSettings.SMTP_PORT) : env.smtp.port;
+  const user = dbSettings.SMTP_USER || env.smtp.user;
+  const pass = dbSettings.SMTP_PASS || env.smtp.pass;
+  const secure = dbSettings.SMTP_SECURE !== undefined
+    ? (dbSettings.SMTP_SECURE === "true" || dbSettings.SMTP_SECURE === "1")
+    : env.smtp.secure;
+
+  if (!host || !user || !pass) return null;
+
+  return nodemailerModule.createTransport({
+    host,
+    port,
+    secure,
     auth: {
-      user: env.smtp.user,
-      pass: env.smtp.pass,
+      user,
+      pass,
     },
   });
-  return cachedTransporter;
+};
+
+const getFromEmail = async (userFallback) => {
+  try {
+    const setting = await SystemSetting.findOne({ where: { key: "SMTP_FROM_EMAIL" } });
+    if (setting && setting.value) return setting.value;
+  } catch (err) {
+    // Ignore
+  }
+  return env.smtp.from || userFallback;
 };
 
 const sendWholesaleReviewEmail = async ({ email, fullName, status, note }) => {
@@ -51,8 +80,9 @@ const sendWholesaleReviewEmail = async ({ email, fullName, status, note }) => {
     return { sent: false, stub: true };
   }
 
+  const fromEmail = await getFromEmail(transporter.options.auth.user);
   await transporter.sendMail({
-    from: env.smtp.from || env.smtp.user,
+    from: fromEmail,
     to: email,
     subject,
     text,
@@ -70,8 +100,9 @@ const sendOtpEmail = async ({ email, otpCode }) => {
     return { sent: false, stub: true };
   }
 
+  const fromEmail = await getFromEmail(transporter.options.auth.user);
   await transporter.sendMail({
-    from: env.smtp.from || env.smtp.user,
+    from: fromEmail,
     to: email,
     subject,
     text,
@@ -89,8 +120,9 @@ const sendResetPasswordOtpEmail = async ({ email, otpCode }) => {
     return { sent: false, stub: true };
   }
 
+  const fromEmail = await getFromEmail(transporter.options.auth.user);
   await transporter.sendMail({
-    from: env.smtp.from || env.smtp.user,
+    from: fromEmail,
     to: email,
     subject,
     text,
