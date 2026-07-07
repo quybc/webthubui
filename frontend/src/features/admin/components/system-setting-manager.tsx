@@ -64,7 +64,7 @@ function ZaloStepCard({
   active: boolean;
   disabled?: boolean;
   onClick: () => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
     <section
@@ -77,7 +77,8 @@ function ZaloStepCard({
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left hover:cursor-pointer"
+        disabled={disabled}
+        className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left hover:cursor-pointer disabled:opacity-50"
       >
         <div className="flex items-start gap-3">
           <div
@@ -101,7 +102,7 @@ function ZaloStepCard({
         </span>
       </button>
 
-      {active && <div className="border-t border-slate-100 px-5 py-5">{children}</div>}
+      {active && children && <div className="border-t border-slate-100 px-5 py-5">{children}</div>}
     </section>
   );
 }
@@ -1092,9 +1093,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           status={zaloSetupStatus.isConnectionReady ? "Kết nối OK" : "Chưa cấu hình"}
           active={activeZaloStep === "connection"}
           onClick={() => setActiveZaloStep("connection")}
-        >
-          {renderZaloConnectionStep()}
-        </ZaloStepCard>
+        />
 
         <ZaloStepCard
           icon={<FileStack className="h-4 w-4" />}
@@ -1104,9 +1103,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           active={activeZaloStep === "template"}
           disabled={!zaloSetupStatus.isConnectionReady}
           onClick={() => setActiveZaloStep("template")}
-        >
-          {renderZaloTemplateStep()}
-        </ZaloStepCard>
+        />
 
         <ZaloStepCard
           icon={<SendHorizonal className="h-4 w-4" />}
@@ -1116,9 +1113,44 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           active={activeZaloStep === "campaign"}
           disabled={!zaloSetupStatus.isConnectionReady}
           onClick={() => setActiveZaloStep("campaign")}
-        >
-          {renderZaloCampaignStep()}
-        </ZaloStepCard>
+        />
+      </div>
+
+      {/* Full width panel below displaying active step contents */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm mt-3 transition-all">
+        {activeZaloStep === "connection" && (
+          <div className="space-y-4">
+            <div className="border-b border-slate-100 pb-2 mb-4">
+              <h3 className="text-base font-bold text-[#12372d] flex items-center gap-2">
+                <Settings2 className="h-4 w-4 text-emerald-600" />
+                Cấu hình Kết nối Zalo OA
+              </h3>
+            </div>
+            {renderZaloConnectionStep()}
+          </div>
+        )}
+        {activeZaloStep === "template" && (
+          <div className="space-y-4">
+            <div className="border-b border-slate-100 pb-2 mb-4">
+              <h3 className="text-base font-bold text-[#12372d] flex items-center gap-2">
+                <FileStack className="h-4 w-4 text-emerald-600" />
+                Quản lý Template & Kịch bản
+              </h3>
+            </div>
+            {renderZaloTemplateStep()}
+          </div>
+        )}
+        {activeZaloStep === "campaign" && (
+          <div className="space-y-4">
+            <div className="border-b border-slate-100 pb-2 mb-4">
+              <h3 className="text-base font-bold text-[#12372d] flex items-center gap-2">
+                <SendHorizonal className="h-4 w-4 text-emerald-600" />
+                Gửi chiến dịch & Chọn Khách Hàng
+              </h3>
+            </div>
+            {renderZaloCampaignStep()}
+          </div>
+        )}
       </div>
 
       {renderSaveButton()}
