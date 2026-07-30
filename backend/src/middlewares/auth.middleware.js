@@ -24,6 +24,8 @@ const authenticate = async (req, res, next) => {
       id: user.id,
       email: user.email,
       role: user.Role?.name,
+      permissions: Array.isArray(user.Permissions) ? user.Permissions.map((item) => item.code) : [],
+      isSuperAdmin: Boolean(user.is_super_admin) || user.Role?.name === "ADMIN",
       wholesaleApproved: Boolean(user.wholesale_approved),
     };
 
@@ -46,6 +48,8 @@ const optionalAuthenticate = async (req, res, next) => {
       id: user.id,
       email: user.email,
       role: user.Role?.name,
+      permissions: Array.isArray(user.Permissions) ? user.Permissions.map((item) => item.code) : [],
+      isSuperAdmin: Boolean(user.is_super_admin) || user.Role?.name === "ADMIN",
       wholesaleApproved: Boolean(user.wholesale_approved),
     };
 

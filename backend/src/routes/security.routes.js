@@ -1,0 +1,128 @@
+const express = require("express");
+const { authenticate } = require("../middlewares/auth.middleware");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
+const { sendSuccess } = require("../utils/response");
+const securityService = require("../services/security.service");
+const { validateWith, sanitizeObject } = require("../middlewares/validate.middleware");
+const AppError = require("../utils/appError");
+
+const router = express.Router();
+
+const requireSecurityView = [authenticate, authorizePermissions(PERMISSIONS.SECURITY_VIEW)];
+const requireSecurityManage = [authenticate, authorizePermissions(PERMISSIONS.SECURITY_MANAGE)];
+const requireSecurityResolve = [authenticate, authorizePermissions(PERMISSIONS.SECURITY_AUDIT_RESOLVE)];
+
+const policyKeys = [
+  "SECURITY_GLOBAL_API_WINDOW_MS",
+  "SECURITY_GLOBAL_API_MAX_REQUESTS",
+  "SECURITY_AUTH_WINDOW_MS",
+  "SECURITY_AUTH_MAX_FAILURES",
+  "SECURITY_AUTH_BLOCK_MS",
+  "SECURITY_DEFAULT_JSON_LIMIT_KB",
+  "SECURITY_DEFAULT_URLENCODED_LIMIT_KB",
+  "SECURITY_MAX_QUERY_LENGTH",
+  "SECURITY_ENABLE_GLOBAL_RATE_LIMIT",
+  "SECURITY_ENABLE_AUTH_RATE_LIMIT",
+  "SECURITY_PRODUCT_UPLOAD_MAX_MB",
+  "SECURITY_BANNER_UPLOAD_MAX_MB",
+  "SECURITY_DOCUMENT_UPLOAD_MAX_MB",
+];
+
+const policyTransformers = Object.fromEntries(policyKeys.map((key) => [key, (value) => String(value)]));
+
+const validatePolicyPayload = validateWith((req) => ({
+  body: sanitizeObject(req.body, policyKeys, policyTransformers),
+}));
+
+router.get("/admin/security/overview", ...requireSecurityView, async (_req, res, next) => {
+  try {
+    const data = await securityService.getOverview();
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/admin/security/policies", ...requireSecurityView, async (_req, res, next) => {
+  try {
+    const data = await securityService.getPolicyMap();
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put("/admin/security/policies", ...requireSecurityManage, validatePolicyPayload, async (req, res, next) => {
+  try {
+    const data = await securityService.updatePolicies(req.body || {});
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/admin/security/secrets", ...requireSecurityView, async (_req, res, next) => {
+  try {
+    const data = await securityService.listSecrets();
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put("/admin/security/secrets/:key", ...requireSecurityManage, async (req, res, next) => {
+  try {
+    const key = String(req.params.key || "").trim();
+    const value = String(req.body?.value || "");
+    if (!key) throw new AppError("Secret key is required", 400);
+    const data = await securityService.upsertSecret(key, value);
+    await securityService.recordEvent({
+      event_type: "secret.updated",
+      category: "secrets",
+      severity: "info",
+      route: req.originalUrl,
+      method: req.method,
+      ip_address: req.ip,
+      request_id: req.requestId,
+      metadata: { key, actor_user_id: req.user?.id || null },
+    });
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/admin/security/activity", ...requireSecurityView, async (req, res, next) => {
+  try {
+    const limit = Number(req.query?.limit || 50);
+    const data = await securityService.getActivity(limit);
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/admin/security/findings", ...requireSecurityView, async (_req, res, next) => {
+  try {
+    const data = await securityService.listFindings();
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch("/admin/security/findings/:id", ...requireSecurityResolve, async (req, res, next) => {
+  try {
+    const payload = sanitizeObject(req.body, ["status", "resolved_note"], {
+      status: (value) => String(value || "").trim(),
+      resolved_note: (value) => String(value || "").trim(),
+    });
+    const data = await securityService.updateFinding(Number(req.params.id), payload, req.user?.id);
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+module.exports = router;

@@ -20,12 +20,12 @@ const getCart = async (req, res, next) => {
  */
 const addToCart = async (req, res, next) => {
   try {
-    const { product_id, quantity = 1 } = req.body;
+    const { product_id, product_variant_id = null, quantity = 1 } = req.body;
     if (!product_id) {
       const AppError = require("../utils/appError");
       return next(new AppError("product_id là bắt buộc", 400));
     }
-    const data = await cartService.addToCart(req.user.id, Number(product_id), quantity, req.user);
+    const data = await cartService.addToCart(req.user.id, Number(product_id), quantity, req.user, product_variant_id ? Number(product_variant_id) : null);
     res.status(201).json({ success: true, message: "Đã thêm vào giỏ hàng", data });
   } catch (err) {
     next(err);

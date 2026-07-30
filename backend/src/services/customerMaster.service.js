@@ -21,6 +21,35 @@ const resolveSource = ({ existingSource, hasWebAccount, hasPancake }) => {
 
 const mergeTags = (...tagGroups) => uniqTags(tagGroups.flat().map((item) => String(item || "").trim()).filter(Boolean));
 
+const buildPancakeCustomerTags = (customer, existingTags = []) => {
+  const nextTags = [...existingTags, "new_pancake"];
+  const orderCount = Number(customer.order_count || 0);
+  const purchasedAmount = Number(customer.purchased_amount || 0);
+  const lastOrderAt = customer.last_order_at ? new Date(customer.last_order_at) : null;
+  const now = Date.now();
+
+  if (orderCount >= 5 || purchasedAmount >= 5000000) {
+    nextTags.push("vip");
+  }
+  if (orderCount === 1) {
+    nextTags.push("first_time");
+  }
+  if (orderCount >= 2) {
+    nextTags.push("repeat_buyer");
+  }
+  if (lastOrderAt && !Number.isNaN(lastOrderAt.getTime())) {
+    const diffDays = Math.floor((now - lastOrderAt.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays <= 90) {
+      nextTags.push("active_90d");
+    }
+    if (diffDays >= 180) {
+      nextTags.push("lapsed_180d");
+    }
+  }
+
+  return uniqTags(nextTags);
+};
+
 const toPayload = (row) => ({
   id: row.id,
   phone: row.phone,
@@ -29,6 +58,9 @@ const toPayload = (row) => ({
   email: row.email || "",
   source: row.source,
   has_web_account: Boolean(row.has_web_account),
+  activation_status: row.activation_status || (row.has_web_account ? "activated" : "synced_only"),
+  activation_invited_at: row.activation_invited_at || null,
+  activated_at: row.activated_at || null,
   web_user_id: row.web_user_id || null,
   pancake_customer_id: row.pancake_customer_id || "",
   zalo_opt_in_status: row.zalo_opt_in_status,
@@ -67,6 +99,8 @@ const syncFromWebUserId = async (userId) => {
     full_name: user.Profile.full_name || existing?.full_name || null,
     email: user.email || existing?.email || null,
     has_web_account: true,
+    activation_status: "activated",
+    activated_at: existing?.activated_at || new Date(),
     web_user_id: user.id,
     source: resolveSource({
       existingSource: existing?.source,
@@ -103,11 +137,7 @@ const syncFromPancakeCustomer = async (customer) => {
     : await findExistingWebUser(phone);
 
   const hasWebAccount = Boolean(linkedUser?.id);
-  const nextTags = mergeTags(
-    existing?.customer_tags || [],
-    ["new_pancake"],
-    Number(customer.order_count || 0) >= 5 || Number(customer.purchased_amount || 0) >= 5000000 ? ["vip"] : [],
-  );
+  const nextTags = mergeTags(buildPancakeCustomerTags(customer, existing?.customer_tags || []));
 
   const payload = {
     phone,
@@ -120,6 +150,9 @@ const syncFromPancakeCustomer = async (customer) => {
       hasPancake: true,
     }),
     has_web_account: hasWebAccount,
+    activation_status: hasWebAccount ? "activated" : existing?.activation_status || "synced_only",
+    activation_invited_at: existing?.activation_invited_at || null,
+    activated_at: hasWebAccount ? existing?.activated_at || new Date() : existing?.activated_at || null,
     web_user_id: linkedUser?.id || existing?.web_user_id || null,
     pancake_customer_id: String(customer.pancake_customer_id || existing?.pancake_customer_id || "").trim() || null,
     customer_tags: nextTags,
@@ -191,6 +224,11 @@ const updateCustomer = async (id, payload) => {
   return toPayload(await customerMasterRepository.update(id, updates));
 };
 
+const findCustomersByIds = async (ids) => {
+  const rows = await customerMasterRepository.findByIds(ids);
+  return rows.map(toPayload);
+};
+
 const markCampaignSent = async (ids) => {
   if (!Array.isArray(ids) || !ids.length) return;
   for (const id of ids) {
@@ -206,4 +244,5 @@ module.exports = {
   syncFromPancakeCustomer,
   syncFromWebUserId,
   updateCustomer,
+  findCustomersByIds,
 };

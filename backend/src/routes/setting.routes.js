@@ -5,41 +5,27 @@ const fs = require("fs");
 const multer = require("multer");
 const env = require("../config/env");
 const { authenticate } = require("../middlewares/auth.middleware");
-const roleMiddleware = require("../middlewares/role.middleware");
-const { ROLES } = require("../utils/constants");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
 const { SystemSetting } = require("../models");
 const { sendSuccess } = require("../utils/response");
 const customerMasterService = require("../services/customerMaster.service");
 const zaloCampaignService = require("../services/zaloCampaign.service");
+const securityService = require("../services/security.service");
+const { PUBLIC_SAFE_SETTING_KEYS, SECRET_SETTING_KEYS } = require("../utils/security-config");
+
+const isPlainObject = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const normalizeZaloMode = (mode, fallback = "development") => {
+  const normalized = String(mode || fallback).trim().toLowerCase();
+  return ["development", "production"].includes(normalized) ? normalized : null;
+};
 
 // GET /api/settings/public
 router.get("/settings/public", async (req, res, next) => {
   try {
-    const keys = [
-      "NOTIFICATION_ENABLED",
-      "NOTIFICATION_CONTENT",
-      "REVIEW_ENABLED",
-      "REVIEW_COUNT",
-      "AI_GENERATED_REVIEWS",
-      "FREESHIP_TITLE",
-      "FREESHIP_SUBTITLE",
-      "FREESHIP_ENABLED",
-      "THEME_PRIMARY_COLOR",
-      "FOOTER_COLA_TITLE",
-      "FOOTER_COLA_DESC",
-      "FOOTER_COLA_BADGES",
-      "FOOTER_COLB_TITLE",
-      "FOOTER_COLB_CONTENT",
-      "FOOTER_COLC_TITLE",
-      "FOOTER_COLC_CONTENT",
-      "FOOTER_COLD_TITLE",
-      "SOCIAL_FB_LINK",
-      "SOCIAL_IG_LINK",
-      "SOCIAL_TT_LINK",
-      "SOCIAL_ZL_LINK",
-      "FOOTER_COPYRIGHT",
-      "FAVICON_URL"
-    ];
+    const keys = PUBLIC_SAFE_SETTING_KEYS;
     const settings = await SystemSetting.findAll({ where: { key: keys } });
     const result = {};
     keys.forEach(k => {
@@ -56,7 +42,7 @@ router.get("/settings/public", async (req, res, next) => {
 router.post(
   "/admin/settings/generate-reviews",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
       const count = Number(req.body.count || 3);
@@ -76,8 +62,7 @@ router.post(
       let generatedReviews = [];
 
       try {
-        const keySetting = await SystemSetting.findOne({ where: { key: "GEMINI_API_KEY" } });
-        const apiKey = keySetting?.value || process.env.GEMINI_API_KEY;
+        const apiKey = await securityService.getSecretValue("GEMINI_API_KEY");
 
         if (apiKey) {
           const { GoogleGenAI } = require("@google/genai");
@@ -137,13 +122,15 @@ Hãy trả về duy nhất một chuỗi JSON là mảng chứa các đối tư�
 router.get(
   "/admin/settings",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
       const settings = await SystemSetting.findAll();
       const result = {};
       settings.forEach(s => {
-        result[s.key] = s.value;
+        if (!SECRET_SETTING_KEYS.includes(s.key)) {
+          result[s.key] = s.value;
+        }
       });
       return sendSuccess(res, result, "success", 200);
     } catch (err) {
@@ -156,11 +143,14 @@ router.get(
 router.put(
   "/admin/settings",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
-      const payload = req.body;
+      const payload = req.body || {};
       for (const [key, value] of Object.entries(payload)) {
+        if (SECRET_SETTING_KEYS.includes(key)) {
+          continue;
+        }
         const [setting] = await SystemSetting.findOrCreate({
           where: { key },
           defaults: { value: String(value) }
@@ -209,7 +199,7 @@ const upload = multer({
 router.post(
   "/admin/settings/upload-favicon",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
   upload.single("favicon"),
   async (req, res, next) => {
     try {
@@ -238,7 +228,7 @@ router.post(
 router.post(
   "/admin/settings/test-email",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
       const { email } = req.body;
@@ -268,15 +258,30 @@ router.post(
 router.post(
   "/admin/settings/test-zalo",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
-      const { phone } = req.body;
+      const { phone, mode } = req.body;
       if (!phone) {
         return res.status(400).json({ success: false, message: "Số điện thoại nhận test là bắt buộc" });
       }
+      const normalizedMode = normalizeZaloMode(mode);
+      if (!normalizedMode) {
+        return res.status(400).json({ success: false, message: "mode chi nhan development hoac production" });
+      }
       const zaloService = require("../services/zalo.service");
-      const result = await zaloService.sendOtpZns(phone.trim(), "123456");
+      const binding = await zaloService.getBinding("forgot_password_otp");
+      const config = await zaloService.getZaloConfig();
+      const templateId = binding?.zalo_template_id || config.ZALO_TEMPLATE_ID_OTP;
+      if (!templateId) {
+        return res.status(400).json({ success: false, message: "Chua cau hinh template OTP de gui test ZBS." });
+      }
+      const result = await zaloService.sendZnsNotification(
+        phone.trim(),
+        templateId,
+        { otp: "123456", code: "123456", otp_code: "123456", expiry_minutes: "5" },
+        { forceDevelopmentMode: normalizedMode === "development" },
+      );
       if (result.stub) {
         return res.status(200).json({
           success: true,
@@ -302,7 +307,7 @@ router.post(
 router.get(
   "/admin/settings/zalo-templates",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const zaloService = require("../services/zalo.service");
@@ -320,11 +325,203 @@ router.get(
   }
 );
 
+router.get(
+  "/admin/zalo/setup-overview",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (_req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.getSetupOverview();
+      return sendSuccess(res, result, "Lay tong quan cau hinh Zalo thanh cong", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.put(
+  "/admin/zalo/secrets",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const payload = req.body || {};
+      const updates = [];
+      if (payload.access_token !== undefined) updates.push(securityService.upsertSecret("ZALO_ACCESS_TOKEN", payload.access_token));
+      if (payload.refresh_token !== undefined) updates.push(securityService.upsertSecret("ZALO_REFRESH_TOKEN", payload.refresh_token));
+      if (payload.app_secret !== undefined) updates.push(securityService.upsertSecret("ZALO_APP_SECRET", payload.app_secret));
+      await Promise.all(updates);
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.getSetupOverview();
+      return sendSuccess(res, result, "Da luu secret Zalo thanh cong", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
+  "/admin/zalo/apply-standard-setup",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.applyStandardSetup(req.body || {});
+      return sendSuccess(res, result, "Da ap dung cau hinh Zalo chuan", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.get(
+  "/admin/zalo/activity",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.listActivity(Number(req.query.limit || 20));
+      return sendSuccess(res, result, "Lấy lịch sử Zalo thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.get(
+  "/admin/zalo/logs",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.listLogs({
+        limit: Number(req.query.limit || 50),
+        trigger_code: req.query.trigger_code,
+        status: req.query.status,
+        date_from: req.query.date_from,
+        date_to: req.query.date_to,
+        search: req.query.search,
+      });
+      return sendSuccess(res, result, "Lay log Zalo thanh cong", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.get(
+  "/admin/zalo/stats",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.getStats({
+        date_from: req.query.date_from,
+        date_to: req.query.date_to,
+      });
+      return sendSuccess(res, result, "Lay thong ke Zalo thanh cong", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post("/zalo/webhook", async (req, res, next) => {
+  try {
+    const event = req.body || {};
+    if (String(event.event_name || "").trim() === "user_received_message") {
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.handleDeliveryWebhook(event);
+      return sendSuccess(res, result, "Webhook Zalo da duoc ghi nhan", 200);
+    }
+    return sendSuccess(res, { ignored: true }, "Webhook Zalo da duoc ghi nhan", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post(
+  "/admin/zalo/test-template",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const { phone, template_id, payload, mode } = req.body || {};
+      if (!phone || !template_id) {
+        return res.status(400).json({ success: false, message: "phone và template_id là bắt buộc" });
+      }
+      const normalizedMode = normalizeZaloMode(mode);
+      if (!normalizedMode) {
+        return res.status(400).json({ success: false, message: "mode chi nhan development hoac production" });
+      }
+      if (!isPlainObject(payload || {})) {
+        return res.status(400).json({ success: false, message: "payload phai la JSON object" });
+      }
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.testTemplate({
+        phone: String(phone).trim(),
+        template_id: String(template_id).trim(),
+        payload: payload || {},
+        mode: normalizedMode,
+      });
+      if (!result.success && !result.stub) {
+        const rawMessage = result.message || result.error || "Gửi test template thất bại";
+        const message = /does not have permission|khong co quyen|không có quyền|permission/i.test(String(rawMessage))
+          ? `${rawMessage}. Token có thể đúng nhưng OA/app hiện tại chưa được Zalo cấp quyền gọi API gửi Template Message/ZNS.`
+          : rawMessage;
+        return res.status(400).json({ success: false, message, error: result });
+      }
+      return sendSuccess(res, result, "Gửi test template Zalo thành công", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
+  "/admin/zalo/test-trigger",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const { binding_code, phone, runtime_context, mode } = req.body || {};
+      if (!binding_code || !phone) {
+        return res.status(400).json({ success: false, message: "binding_code va phone la bat buoc" });
+      }
+      const normalizedMode = normalizeZaloMode(mode);
+      if (!normalizedMode) {
+        return res.status(400).json({ success: false, message: "mode chi nhan development hoac production" });
+      }
+      if (!isPlainObject(runtime_context || {})) {
+        return res.status(400).json({ success: false, message: "runtime_context phai la JSON object" });
+      }
+      const zaloService = require("../services/zalo.service");
+      const result = await zaloService.testTrigger({
+        binding_code: String(binding_code).trim(),
+        phone: String(phone).trim(),
+        runtime_context: runtime_context || {},
+        mode: normalizedMode,
+      });
+      if (!result.success && !result.stub) {
+        return res.status(400).json({ success: false, message: result.message || "Test trigger Zalo that bai", error: result });
+      }
+      return sendSuccess(res, result, "Test trigger Zalo thanh cong", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
 // POST /api/admin/settings/zalo-broadcast
 router.post(
   "/admin/settings/zalo-broadcast",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const { target, templateId, templateData } = req.body;
@@ -408,7 +605,7 @@ router.post(
 router.get(
   "/admin/customer-masters",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const result = await customerMasterService.listCustomers(req.query || {});
@@ -422,7 +619,7 @@ router.get(
 router.patch(
   "/admin/customer-masters/:id",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const result = await customerMasterService.updateCustomer(Number(req.params.id), req.body || {});
@@ -434,9 +631,70 @@ router.patch(
 );
 
 router.post(
+  "/admin/customer-masters/invite-activation",
+  authenticate,
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((item) => Number(item)).filter(Boolean) : [];
+      if (!ids.length) {
+        return res.status(400).json({ success: false, message: "Danh sách khách hàng cần mời kích hoạt là bắt buộc" });
+      }
+
+      const authService = require("../services/auth.service");
+      const customers = await customerMasterService.findCustomersByIds(ids);
+      const details = [];
+      let success_count = 0;
+      let fail_count = 0;
+
+      for (const customer of customers) {
+        try {
+          if (customer.has_web_account || customer.activation_status === "activated") {
+            details.push({
+              id: customer.id,
+              phone: customer.phone,
+              success: false,
+              message: "Khách hàng đã có tài khoản web",
+            });
+            fail_count++;
+            continue;
+          }
+
+          await authService.requestAccountActivationOtp(customer.phone);
+          details.push({
+            id: customer.id,
+            phone: customer.phone,
+            success: true,
+            message: "Đã gửi OTP kích hoạt qua Zalo",
+          });
+          success_count++;
+        } catch (err) {
+          details.push({
+            id: customer.id,
+            phone: customer.phone,
+            success: false,
+            message: err?.message || "Gửi lời mời kích hoạt thất bại",
+          });
+          fail_count++;
+        }
+      }
+
+      return sendSuccess(
+        res,
+        { success_count, fail_count, details },
+        `Đã xử lý lời mời kích hoạt cho ${success_count}/${customers.length} khách hàng`,
+        200,
+      );
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+router.post(
   "/admin/zalo/preview-recipients",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const result = await zaloCampaignService.previewRecipients(req.body || {});
@@ -450,7 +708,7 @@ router.post(
 router.get(
   "/admin/zalo/template-bindings",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (_req, res, next) => {
     try {
       const zaloService = require("../services/zalo.service");
@@ -465,7 +723,7 @@ router.get(
 router.post(
   "/admin/zalo/template-bindings",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const zaloService = require("../services/zalo.service");
@@ -480,7 +738,7 @@ router.post(
 router.delete(
   "/admin/zalo/template-bindings/:code",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const zaloService = require("../services/zalo.service");
@@ -495,7 +753,7 @@ router.delete(
 router.post(
   "/admin/zalo/preview-payload",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const result = await zaloCampaignService.previewPayload(req.body || {});
@@ -509,7 +767,7 @@ router.post(
 router.post(
   "/admin/zalo/send-campaign",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.INTEGRATIONS_MANAGE),
   async (req, res, next) => {
     try {
       const result = await zaloCampaignService.sendCampaign({

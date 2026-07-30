@@ -2,7 +2,13 @@
 
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getAuthRole, getWholesaleApproved, setAuthSession } from "@/lib/auth";
+import {
+  getAuthPermissions,
+  getAuthRole,
+  getIsSuperAdmin,
+  getWholesaleApproved,
+  setAuthSession,
+} from "@/lib/auth";
 import { getProfile } from "@/features/user/api/user.api";
 import { UserProfile } from "@/features/user/types/user.types";
 
@@ -27,15 +33,25 @@ export const useAuthInfo = () => {
     if (profile && typeof window !== "undefined") {
       const activeToken = localStorage.getItem("shopthubui_token") || "";
       if (activeToken) {
-        setAuthSession(activeToken, profile.role, profile.wholesale_approved);
+        setAuthSession(
+          activeToken,
+          profile.role,
+          profile.wholesale_approved,
+          profile.permissions || [],
+          Boolean(profile.is_super_admin),
+        );
       }
     }
   }, [profile]);
 
   const role = profile?.role || (typeof window !== "undefined" ? getAuthRole() : "");
+  const permissions =
+    profile?.permissions || (typeof window !== "undefined" ? getAuthPermissions() : []);
+  const isSuperAdmin =
+    profile?.is_super_admin ?? (typeof window !== "undefined" ? getIsSuperAdmin() : false);
   const wholesaleApproved = profile !== undefined 
     ? profile.wholesale_approved 
     : (typeof window !== "undefined" ? getWholesaleApproved() : false);
 
-  return { role, wholesaleApproved, isMounted };
+  return { role, permissions, isSuperAdmin, wholesaleApproved, isMounted };
 };

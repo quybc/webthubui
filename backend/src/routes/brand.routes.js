@@ -4,8 +4,8 @@ const multer = require("multer");
 const env = require("../config/env");
 const brandController = require("../controllers/brand.controller");
 const { authenticate, optionalAuthenticate } = require("../middlewares/auth.middleware");
-const authorizeRoles = require("../middlewares/role.middleware");
-const { ROLES } = require("../utils/constants");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
 
 const optimizeImage = require("../middlewares/imageOptimizer");
 
@@ -32,7 +32,7 @@ router.get("/brands/:id", optionalAuthenticate, brandController.getBrandById);
 router.post(
   "/admin/brands",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.BRANDS_MANAGE),
   upload.single("logo"),
   optimizeImage({ maxWidth: 300, quality: 85 }),
   brandController.createBrand
@@ -41,7 +41,7 @@ router.post(
 router.put(
   "/admin/brands/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.BRANDS_MANAGE),
   upload.single("logo"),
   optimizeImage({ maxWidth: 300, quality: 85 }),
   brandController.updateBrand
@@ -50,7 +50,7 @@ router.put(
 router.delete(
   "/admin/brands/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.BRANDS_MANAGE),
   brandController.deleteBrand
 );
 

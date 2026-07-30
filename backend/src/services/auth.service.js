@@ -2,13 +2,25 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const env = require("../config/env");
 const userRepository = require("../repositories/user.repository");
+const customerMasterRepository = require("../repositories/customerMaster.repository");
 const userService = require("./user.service");
-const emailService = require("./email.service");
+const customerMasterService = require("./customerMaster.service");
 const AppError = require("../utils/appError");
 const { ROLES } = require("../utils/constants");
-const { buildPhoneVariants } = require("../utils/phone");
+const { buildPhoneVariants, normalizeVietnamesePhone } = require("../utils/phone");
+
+const OTP_PURPOSES = {
+  FORGOT_PASSWORD: "forgot_password",
+  ACCOUNT_ACTIVATION: "account_activation",
+};
+
+const OTP_EXPIRES_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_SENDS_PER_WINDOW = 3;
+const OTP_WINDOW_MS = 15 * 60 * 1000;
 
 const toSafeUser = (userWithRole) => {
+  const roleName = userWithRole.Role?.name;
   return {
     id: userWithRole.id,
     full_name: userWithRole.Profile?.full_name,
@@ -16,11 +28,28 @@ const toSafeUser = (userWithRole) => {
     phone: userWithRole.Profile?.phone,
     address: userWithRole.Profile?.address,
     gender: userWithRole.Profile?.gender,
-    role: userWithRole.Role?.name,
+    role: roleName,
+    permissions: Array.isArray(userWithRole.Permissions) ? userWithRole.Permissions.map((item) => item.code) : [],
+    is_super_admin: Boolean(userWithRole.is_super_admin) || roleName === ROLES.ADMIN,
     wholesale_approved: Boolean(userWithRole.wholesale_approved),
     is_active: Boolean(userWithRole.is_active),
     created_at: userWithRole.createdAt,
   };
+};
+
+const buildSupportDetails = (phone) => ({
+  phone: phone.trim(),
+  support_message:
+    "Neu chua nhan duoc OTP qua Zalo, vui long kiem tra Zalo gan voi so nay hoac lien he CSKH de duoc ho tro xac minh va gui lai OTP.",
+});
+
+const buildOtp = () => Math.floor(100000 + Math.random() * 900000).toString();
+
+const resolveOtpDeliveryStatus = (deliveryResult = {}) => {
+  if (deliveryResult.success) return "sent";
+  if (deliveryResult.stub) return "stub";
+  if (deliveryResult.blocked) return "blocked";
+  return "failed";
 };
 
 const registerRetail = async (payload) => {
@@ -31,11 +60,11 @@ const registerRetail = async (payload) => {
   }
 
   const existingPhone = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
-  if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
+  if (existingPhone) throw new AppError("So dien thoai da duoc dang ky", 409);
 
   if (email && email.trim()) {
     const existingEmail = await userRepository.findByEmail(email.trim());
-    if (existingEmail) throw new AppError("Email đã được đăng ký", 409);
+    if (existingEmail) throw new AppError("Email da duoc dang ky", 409);
   }
 
   const role = await userRepository.createRoleIfMissing(ROLES.RETAIL_CUSTOMER);
@@ -51,7 +80,6 @@ const registerRetail = async (payload) => {
   });
 
   const created = await userRepository.findByIdWithRole(user.id);
-  const customerMasterService = require("./customerMaster.service");
   await customerMasterService.syncFromWebUserId(user.id).catch(() => {});
   return toSafeUser(created);
 };
@@ -67,23 +95,138 @@ const register = async (payload) => {
   throw new AppError("customer_type must be one of: retail, wholesale", 400);
 };
 
+const sendOtpToPhone = async (phone, purpose = OTP_PURPOSES.FORGOT_PASSWORD) => {
+  const safePhone = phone.trim();
+  const now = Date.now();
+  const existingOtp = await userRepository.findLatestOtp({ phone: safePhone, purpose });
+
+  if (existingOtp?.last_sent_at) {
+    const elapsed = now - new Date(existingOtp.last_sent_at).getTime();
+    if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000));
+      throw new AppError(`Vui long cho ${retryAfterSeconds} giay truoc khi gui lai OTP`, 429, {
+        code: "OTP_RESEND_COOLDOWN",
+        details: {
+          retry_after_seconds: retryAfterSeconds,
+          ...buildSupportDetails(safePhone),
+        },
+      });
+    }
+  }
+
+  const existingWindowStartedAt = existingOtp?.window_started_at ? new Date(existingOtp.window_started_at).getTime() : now;
+  const isWithinWindow = now - existingWindowStartedAt < OTP_WINDOW_MS;
+  const requestCount = isWithinWindow ? Number(existingOtp?.request_count || 0) : 0;
+
+  if (requestCount >= OTP_MAX_SENDS_PER_WINDOW) {
+    throw new AppError("Ban da vuot qua gioi han gui OTP. Vui long thu lai sau 15 phut hoac lien he CSKH.", 429, {
+      code: "OTP_RATE_LIMIT_EXCEEDED",
+      details: {
+        retry_after_seconds: Math.ceil(OTP_WINDOW_MS / 1000),
+        ...buildSupportDetails(safePhone),
+      },
+    });
+  }
+
+  const sentAt = new Date(now);
+  const expires_at = new Date(now + OTP_EXPIRES_MS);
+  const nextWindowStartedAt = isWithinWindow ? new Date(existingWindowStartedAt) : sentAt;
+  const otpCode = buildOtp();
+
+  const otpRecord = await userRepository.createOrUpdateOtp({
+    phone: safePhone,
+    purpose,
+    otp_code: otpCode,
+    expires_at,
+    request_count: requestCount + 1,
+    window_started_at: nextWindowStartedAt,
+    last_sent_at: sentAt,
+    verified_at: null,
+    delivery_status: "pending",
+    delivery_meta: {},
+  });
+
+  const zaloService = require("./zalo.service");
+  const deliveryResult = await zaloService.sendOtpZns(safePhone, otpCode, {
+    purpose,
+    expiresInMinutes: Math.floor(OTP_EXPIRES_MS / 60000),
+  });
+
+  await otpRecord.update({
+    delivery_status: resolveOtpDeliveryStatus(deliveryResult),
+    delivery_meta: JSON.stringify(deliveryResult || {}),
+  });
+
+  if (!deliveryResult?.success && !deliveryResult?.stub) {
+    throw new AppError("Khong the gui OTP qua Zalo luc nay. Vui long thu lai hoac lien he CSKH de duoc ho tro.", 503, {
+      code: "OTP_ZALO_DELIVERY_FAILED",
+      details: {
+        purpose,
+        delivery_status: resolveOtpDeliveryStatus(deliveryResult),
+        zalo_message: deliveryResult?.message || deliveryResult?.error || null,
+        ...buildSupportDetails(safePhone),
+      },
+    });
+  }
+
+  return {
+    otpCode,
+    delivery_status: resolveOtpDeliveryStatus(deliveryResult),
+    expires_in_seconds: Math.floor(OTP_EXPIRES_MS / 1000),
+    retry_after_seconds: Math.floor(OTP_RESEND_COOLDOWN_MS / 1000),
+  };
+};
+
+const verifyPhoneOtpOrThrow = async ({ phone, otp_code, purpose = OTP_PURPOSES.FORGOT_PASSWORD }) => {
+  const otpRecord = await userRepository.findLatestOtp({ phone: phone.trim(), purpose });
+  if (!otpRecord) {
+    throw new AppError("Khong tim thay ma xac thuc hoac ma da het han", 400, {
+      code: "OTP_NOT_FOUND",
+    });
+  }
+  if (otpRecord.otp_code !== otp_code) {
+    throw new AppError("Ma xac thuc OTP khong hop le", 400, {
+      code: "OTP_INVALID",
+    });
+  }
+  if (new Date(otpRecord.expires_at) < new Date()) {
+    throw new AppError("Ma xac thuc OTP da het han", 400, {
+      code: "OTP_EXPIRED",
+    });
+  }
+
+  return otpRecord;
+};
+
 const login = async (payload) => {
   const { phone, password } = payload || {};
   if (!phone || !password) throw new AppError("phone, password are required", 400);
 
   const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
-  if (!user) throw new AppError("Số điện thoại hoặc mật khẩu không chính xác", 401);
-  if (!user.is_active) throw new AppError("Tài khoản của bạn đã bị khóa hoặc xóa", 401);
+  if (!user) {
+    const phoneNormalized = normalizeVietnamesePhone(phone.trim());
+    const customerMaster = phoneNormalized
+      ? await customerMasterRepository.findByPhoneNormalized(phoneNormalized)
+      : null;
+
+    if (customerMaster && !customerMaster.has_web_account) {
+      throw new AppError("So dien thoai nay da co du lieu mua hang. Vui long kich hoat tai khoan.", 403, {
+        code: "ACCOUNT_ACTIVATION_REQUIRED",
+        details: {
+          next_step: "activate_account",
+          activate_account_url: `/activate-account?phone=${encodeURIComponent(phone.trim())}`,
+        },
+      });
+    }
+    throw new AppError("So dien thoai chua duoc dang ky", 404);
+  }
+  if (!user.is_active) throw new AppError("Tai khoan cua ban da bi khoa hoac xoa", 401);
 
   const ok = await bcrypt.compare(password, user.password_hash);
-  if (!ok) throw new AppError("Số điện thoại hoặc mật khẩu không chính xác", 401);
+  if (!ok) throw new AppError("Mat khau khong chinh xac", 401);
 
   const userWithRole = await userRepository.findByIdWithRole(user.id);
-  const token = jwt.sign(
-    { sub: user.id },
-    env.jwt.secret,
-    { expiresIn: env.jwt.expiresIn }
-  );
+  const token = jwt.sign({ sub: user.id }, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
 
   return {
     token,
@@ -91,84 +234,191 @@ const login = async (payload) => {
   };
 };
 
-const logout = async () => {
-  return true;
-};
+const logout = async () => true;
 
 const sendForgotPasswordOtp = async (phone) => {
-  if (!phone) throw new AppError("Số điện thoại là bắt buộc", 400);
-  
-  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
-  if (!user) throw new AppError("Không tìm thấy tài khoản với số điện thoại này", 404);
+  if (!phone) throw new AppError("So dien thoai la bat buoc", 400);
 
-  const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-  const expires_at = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+  const safePhone = phone.trim();
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(safePhone));
+  if (!user) {
+    const phoneNormalized = normalizeVietnamesePhone(safePhone);
+    const customerMaster = phoneNormalized
+      ? await customerMasterRepository.findByPhoneNormalized(phoneNormalized)
+      : null;
 
-  await userRepository.createOrUpdateOtp({ phone: phone.trim(), otp_code: otpCode, expires_at });
-  
-  const zaloService = require("./zalo.service");
-  await zaloService.sendOtpZns(phone.trim(), otpCode);
+    if (customerMaster && !customerMaster.has_web_account) {
+      throw new AppError("So dien thoai nay chua co mat khau dang nhap. Vui long kich hoat tai khoan truoc.", 403, {
+        code: "ACCOUNT_ACTIVATION_REQUIRED",
+        details: {
+          next_step: "activate_account",
+          activate_account_url: `/activate-account?phone=${encodeURIComponent(safePhone)}`,
+          ...buildSupportDetails(safePhone),
+        },
+      });
+    }
+    throw new AppError("Khong tim thay tai khoan voi so dien thoai nay. Vui long kiem tra lai hoac dang ky tai khoan moi.", 404, {
+      code: "ACCOUNT_NOT_FOUND",
+      details: {
+        next_step: "register",
+      },
+    });
+  }
 
-  return { success: true, message: "Mã OTP đã được gửi qua số điện thoại Zalo của bạn" };
+  const otpResult = await sendOtpToPhone(safePhone, OTP_PURPOSES.FORGOT_PASSWORD);
+
+  return {
+    success: true,
+    message: "Ma OTP da duoc gui qua Zalo cua so dien thoai da dang ky",
+    delivery_status: otpResult.delivery_status,
+    expires_in_seconds: otpResult.expires_in_seconds,
+    retry_after_seconds: otpResult.retry_after_seconds,
+  };
+};
+
+const requestAccountActivationOtp = async (phone) => {
+  if (!phone) throw new AppError("So dien thoai la bat buoc", 400);
+
+  const safePhone = phone.trim();
+  const phoneNormalized = normalizeVietnamesePhone(safePhone);
+  if (!phoneNormalized) throw new AppError("So dien thoai khong hop le", 400);
+
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(safePhone));
+  if (user) {
+    throw new AppError("So dien thoai nay da co tai khoan. Ban co the dang nhap hoac dung quen mat khau.", 409);
+  }
+
+  const customerMaster = await customerMasterRepository.findByPhoneNormalized(phoneNormalized);
+  if (!customerMaster) {
+    throw new AppError("So dien thoai nay chua co du lieu khach hang de kich hoat.", 404);
+  }
+
+  await sendOtpToPhone(safePhone, OTP_PURPOSES.ACCOUNT_ACTIVATION);
+  await customerMasterRepository.update(customerMaster.id, {
+    activation_status: "invited",
+    activation_invited_at: new Date(),
+    last_sync_at: new Date(),
+  });
+
+  return {
+    success: true,
+    customer: {
+      id: customerMaster.id,
+      full_name: customerMaster.full_name || "",
+      phone: customerMaster.phone,
+      order_count: Number(customerMaster.order_count) || 0,
+      purchased_amount: Number(customerMaster.purchased_amount) || 0,
+    },
+  };
+};
+
+const activateAccount = async ({ phone, otp_code, password }) => {
+  if (!phone || !otp_code || !password) {
+    throw new AppError("So dien thoai, ma OTP va mat khau la bat buoc", 400);
+  }
+  if (String(password).length < 6) {
+    throw new AppError("Mat khau phai co toi thieu 6 ky tu", 400);
+  }
+
+  const safePhone = phone.trim();
+  const phoneNormalized = normalizeVietnamesePhone(safePhone);
+  if (!phoneNormalized) throw new AppError("So dien thoai khong hop le", 400);
+
+  const existingUser = await userRepository.findByPhoneVariants(buildPhoneVariants(safePhone));
+  if (existingUser) {
+    throw new AppError("So dien thoai nay da co tai khoan. Vui long dang nhap.", 409);
+  }
+
+  const customerMaster = await customerMasterRepository.findByPhoneNormalized(phoneNormalized);
+  if (!customerMaster) {
+    throw new AppError("Khong tim thay du lieu khach hang de kich hoat tai khoan", 404);
+  }
+
+  const otpRecord = await verifyPhoneOtpOrThrow({
+    phone: safePhone,
+    otp_code,
+    purpose: OTP_PURPOSES.ACCOUNT_ACTIVATION,
+  });
+
+  const role = await userRepository.createRoleIfMissing(ROLES.RETAIL_CUSTOMER);
+  const password_hash = await bcrypt.hash(password, 10);
+  const createdUser = await userRepository.create({
+    full_name: customerMaster.full_name || `Khach ${safePhone}`,
+    email: customerMaster.email || null,
+    password_hash,
+    role_id: role.id,
+    wholesale_approved: false,
+    is_active: true,
+    phone: safePhone,
+  });
+
+  await customerMasterRepository.update(customerMaster.id, {
+    has_web_account: true,
+    activation_status: "activated",
+    activated_at: new Date(),
+    web_user_id: createdUser.id,
+    last_sync_at: new Date(),
+  });
+  await customerMasterService.syncFromWebUserId(createdUser.id).catch(() => {});
+  await otpRecord.destroy();
+
+  const userWithRole = await userRepository.findByIdWithRole(createdUser.id);
+  const token = jwt.sign({ sub: createdUser.id }, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
+
+  return {
+    token,
+    user: toSafeUser(userWithRole),
+  };
 };
 
 const verifyResetOtp = async ({ phone, otp_code }) => {
   if (!phone || !otp_code) {
-    throw new AppError("Số điện thoại và mã OTP là bắt buộc", 400);
+    throw new AppError("So dien thoai va ma OTP la bat buoc", 400);
   }
 
-  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
-  if (!user) throw new AppError("Không tìm thấy tài khoản với số điện thoại này", 404);
+  const safePhone = phone.trim();
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(safePhone));
+  if (!user) throw new AppError("Khong tim thay tai khoan voi so dien thoai nay", 404);
 
-  const otpRecord = await userRepository.findLatestOtp(phone.trim());
-  if (!otpRecord) {
-    throw new AppError("Không tìm thấy mã xác thực hoặc mã đã hết hạn", 400);
-  }
-  if (otpRecord.otp_code !== otp_code) {
-    throw new AppError("Mã xác thực OTP không hợp lệ", 400);
-  }
-  if (new Date(otpRecord.expires_at) < new Date()) {
-    throw new AppError("Mã xác thực OTP đã hết hạn", 400);
-  }
+  const otpRecord = await verifyPhoneOtpOrThrow({
+    phone: safePhone,
+    otp_code,
+    purpose: OTP_PURPOSES.FORGOT_PASSWORD,
+  });
 
-  // Mark OTP as verified in database
-  await otpRecord.update({ is_verified: true });
+  await otpRecord.update({ is_verified: true, verified_at: new Date() });
 
-  return { success: true, message: "Mã xác thực chính xác" };
+  return { success: true, message: "Ma xac thuc chinh xac" };
 };
 
 const resetPassword = async ({ phone, otp_code, new_password }) => {
   if (!phone || !otp_code || !new_password) {
-    throw new AppError("Số điện thoại, mã OTP và mật khẩu mới là bắt buộc", 400);
+    throw new AppError("So dien thoai, ma OTP va mat khau moi la bat buoc", 400);
   }
   if (new_password.length < 6) {
-    throw new AppError("Mật khẩu mới phải có tối thiểu 6 ký tự", 400);
+    throw new AppError("Mat khau moi phai co toi thieu 6 ky tu", 400);
   }
 
-  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
-  if (!user) throw new AppError("Không tìm thấy tài khoản với số điện thoại này", 404);
+  const safePhone = phone.trim();
+  const user = await userRepository.findByPhoneVariants(buildPhoneVariants(safePhone));
+  if (!user) throw new AppError("Khong tim thay tai khoan voi so dien thoai nay", 404);
 
-  const otpRecord = await userRepository.findLatestOtp(phone.trim());
-  if (!otpRecord) {
-    throw new AppError("Không tìm thấy mã xác thực hoặc mã đã hết hạn", 400);
-  }
-  if (otpRecord.otp_code !== otp_code) {
-    throw new AppError("Mã xác thực OTP không hợp lệ", 400);
-  }
-  if (new Date(otpRecord.expires_at) < new Date()) {
-    throw new AppError("Mã xác thực OTP đã hết hạn", 400);
-  }
+  const otpRecord = await verifyPhoneOtpOrThrow({
+    phone: safePhone,
+    otp_code,
+    purpose: OTP_PURPOSES.FORGOT_PASSWORD,
+  });
   if (!otpRecord.is_verified) {
-    throw new AppError("Mã xác thực OTP chưa được xác minh thành công", 400);
+    throw new AppError("Ma xac thuc OTP chua duoc xac minh thanh cong", 400, {
+      code: "OTP_NOT_VERIFIED",
+    });
   }
 
   const password_hash = await bcrypt.hash(new_password, 10);
   await userRepository.updateById(user.id, { password_hash });
-
-  // Delete OTP record so it cannot be used again
   await otpRecord.destroy();
 
-  return { success: true, message: "Đặt lại mật khẩu thành công" };
+  return { success: true, message: "Dat lai mat khau thanh cong" };
 };
 
 module.exports = {
@@ -176,6 +426,8 @@ module.exports = {
   registerRetail,
   login,
   logout,
+  requestAccountActivationOtp,
+  activateAccount,
   sendForgotPasswordOtp,
   verifyResetOtp,
   resetPassword,

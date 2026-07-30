@@ -4,8 +4,8 @@ const multer = require("multer");
 const env = require("../config/env");
 const bannerController = require("../controllers/banner.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
-const authorizeRoles = require("../middlewares/role.middleware");
-const { ROLES } = require("../utils/constants");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
 
 const optimizeImage = require("../middlewares/imageOptimizer");
 
@@ -45,16 +45,16 @@ const upload = multer({
 });
 
 router.get("/banners", bannerController.getPublicBanners);
-router.get("/banners/admin", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.getAdminBanners);
+router.get("/banners/admin", authenticate, authorizePermissions(PERMISSIONS.BANNERS_MANAGE), bannerController.getAdminBanners);
 router.post(
   "/banners/upload",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.BANNERS_MANAGE),
   upload.array("images", MAX_BANNER_FILES),
   optimizeImage({ maxWidth: 1920, quality: 80 }),
   bannerController.uploadBanners
 );
-router.put("/banners/:id", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.updateBanner);
-router.delete("/banners/:id", authenticate, authorizeRoles(ROLES.ADMIN), bannerController.deleteBanner);
+router.put("/banners/:id", authenticate, authorizePermissions(PERMISSIONS.BANNERS_MANAGE), bannerController.updateBanner);
+router.delete("/banners/:id", authenticate, authorizePermissions(PERMISSIONS.BANNERS_MANAGE), bannerController.deleteBanner);
 
 module.exports = router;

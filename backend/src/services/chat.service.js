@@ -1,6 +1,7 @@
 const { GoogleGenAI } = require("@google/genai");
 const AppError = require("../utils/appError");
-const { FAQ, SystemSetting } = require("../models");
+const { FAQ } = require("../models");
+const securityService = require("./security.service");
 
 const SYSTEM_INSTRUCTION = `
 Bạn là trợ lý ảo bán hàng thông minh của "SHOP THU BÙI" (chuyên kinh doanh Mỹ phẩm chính hãng và Đồ gia dụng).
@@ -30,8 +31,7 @@ const processMessage = async (message) => {
     }
 
     // 2. Nếu không khớp DB, gọi AI giải đáp
-    const keySetting = await SystemSetting.findOne({ where: { key: "GEMINI_API_KEY" } });
-    const apiKey = keySetting?.value || process.env.GEMINI_API_KEY;
+    const apiKey = await securityService.getSecretValue("GEMINI_API_KEY");
 
     if (!apiKey) {
       throw new AppError("Không thể kết nối với chatbot do chưa được cấu hình API Key. Vui lòng cấu hình lại trong trang quản lý.", 500);

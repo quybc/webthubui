@@ -1,6 +1,7 @@
 const authService = require("../services/auth.service");
 const AppError = require("../utils/appError");
 const { sendSuccess } = require("../utils/response");
+const { clearAuthFailureState, registerAuthFailure } = require("../middlewares/security.middleware");
 
 const CUSTOMER_TYPES = ["retail", "wholesale"];
 
@@ -41,13 +42,43 @@ const register = async (req, res, next) => {
 const login = async (req, res, next) => {
   try {
     const result = await authService.login(req.body);
+    await clearAuthFailureState(req);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
+    if (err?.statusCode === 401 || err?.statusCode === 404 || err?.statusCode === 403) {
+      await registerAuthFailure(req, { action: "login", code: err?.code || null });
+    }
     return next(err);
   }
 };
 
-const logout = async (req, res, next) => {
+const requestAccountActivationOtp = async (req, res, next) => {
+  try {
+    const { phone } = req.body || {};
+    const result = await authService.requestAccountActivationOtp(phone);
+    return sendSuccess(res, result, "Activation OTP sent", 200);
+  } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "request_activation_otp", code: err?.code || null });
+    }
+    return next(err);
+  }
+};
+
+const activateAccount = async (req, res, next) => {
+  try {
+    const result = await authService.activateAccount(req.body || {});
+    await clearAuthFailureState(req);
+    return sendSuccess(res, result, "Account activated successfully", 200);
+  } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "activate_account", code: err?.code || null });
+    }
+    return next(err);
+  }
+};
+
+const logout = async (_req, res, next) => {
   try {
     await authService.logout();
     return sendSuccess(res, {}, "success", 200);
@@ -60,8 +91,11 @@ const forgotPassword = async (req, res, next) => {
   try {
     const { phone } = req.body || {};
     const result = await authService.sendForgotPasswordOtp(phone);
-    return sendSuccess(res, result, "Mã OTP đã được gửi về số điện thoại Zalo của bạn", 200);
+    return sendSuccess(res, result, "OTP sent to your registered Zalo number", 200);
   } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "forgot_password", code: err?.code || null });
+    }
     return next(err);
   }
 };
@@ -70,8 +104,12 @@ const verifyResetOtp = async (req, res, next) => {
   try {
     const { phone, otp_code } = req.body || {};
     const result = await authService.verifyResetOtp({ phone, otp_code });
-    return sendSuccess(res, result, "Mã xác thực chính xác", 200);
+    await clearAuthFailureState(req);
+    return sendSuccess(res, result, "OTP verified", 200);
   } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "verify_reset_otp", code: err?.code || null });
+    }
     return next(err);
   }
 };
@@ -80,8 +118,12 @@ const resetPassword = async (req, res, next) => {
   try {
     const { phone, otp_code, new_password } = req.body || {};
     const result = await authService.resetPassword({ phone, otp_code, new_password });
-    return sendSuccess(res, result, "Đặt lại mật khẩu thành công", 200);
+    await clearAuthFailureState(req);
+    return sendSuccess(res, result, "Password reset successful", 200);
   } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "reset_password", code: err?.code || null });
+    }
     return next(err);
   }
 };
@@ -89,6 +131,8 @@ const resetPassword = async (req, res, next) => {
 module.exports = {
   register,
   login,
+  requestAccountActivationOtp,
+  activateAccount,
   logout,
   forgotPassword,
   verifyResetOtp,

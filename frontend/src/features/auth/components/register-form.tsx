@@ -40,7 +40,13 @@ export default function RegisterForm() {
       return loginWithPassword({ phone: values.phone, password: values.password });
     },
     onSuccess: (data) => {
-      setAuthSession(data.token, data.user.role, Boolean(data.user.wholesale_approved));
+      setAuthSession(
+        data.token,
+        data.user.role,
+        Boolean(data.user.wholesale_approved),
+        data.user.permissions || [],
+        Boolean(data.user.is_super_admin),
+      );
       queryClient.clear();
       login();
       router.replace("/");

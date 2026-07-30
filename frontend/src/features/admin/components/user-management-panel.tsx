@@ -81,7 +81,15 @@ const getAvatarBg = (id: number) => {
   return colors[id % colors.length];
 };
 
-export default function UserManagementPanel() {
+export default function UserManagementPanel({
+  canManage = true,
+  canDelete = true,
+  canReviewWholesale = true,
+}: {
+  canManage?: boolean;
+  canDelete?: boolean;
+  canReviewWholesale?: boolean;
+}) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "retail" | "wholesale" | "pending" | "locked">("all");
@@ -138,6 +146,7 @@ export default function UserManagementPanel() {
         search: "",
         status: "pending",
       }),
+    enabled: canReviewWholesale,
   });
 
   // Fetch all pending users (even those without application records)
@@ -151,6 +160,7 @@ export default function UserManagementPanel() {
         customer_type: "all",
         account_status: "pending",
       }),
+    enabled: canReviewWholesale,
   });
 
   // User detail query
@@ -388,6 +398,12 @@ export default function UserManagementPanel() {
             </div>
           </div>
 
+          {!canManage ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Tài khoản này chỉ có quyền xem khách hàng. Các thao tác cập nhật và xóa sẽ bị chặn.
+            </div>
+          ) : null}
+
           {/* ADVANCED FILTER DRAWER PANEL */}
           {showFilters && (
             <div className="grid gap-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4 sm:grid-cols-3">
@@ -467,7 +483,7 @@ export default function UserManagementPanel() {
           </div>
 
           {/* BULK ACTIONS POPUP/TOOLBAR */}
-          {selectedUserIds.size > 0 && (
+          {canManage && selectedUserIds.size > 0 && (
             <div className="flex items-center justify-between rounded-xl bg-slate-900 px-4 py-3 text-white shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200">
               <span className="text-sm font-medium">
                 Đã chọn <strong className="text-emerald-400">{selectedUserIds.size}</strong> khách hàng

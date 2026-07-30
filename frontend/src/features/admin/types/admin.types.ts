@@ -226,3 +226,71 @@ export type AdminDashboardStats = {
   totalLowStockProductsCount: number;
 };
 
+export type SecurityOverview = {
+  findings_open: number;
+  critical_findings: number;
+  blocked_events_24h: number;
+  auth_failures_24h: number;
+  missing_secrets: number;
+  total_secrets: number;
+};
+
+export type SecuritySecretHealth = {
+  key: string;
+  masked_value: string;
+  source: "env" | "db" | "missing";
+  is_set: boolean;
+  overridden_by_env: boolean;
+  last_updated_at: string | null;
+};
+
+export type SecurityActivityItem = {
+  id: number;
+  event_type: string;
+  category: string;
+  severity: string;
+  route: string | null;
+  method: string | null;
+  ip_address: string | null;
+  identifier: string | null;
+  request_id: string | null;
+  metadata: Record<string, unknown>;
+  occurred_at: string;
+};
+
+export type SecurityFinding = {
+  id: number;
+  finding_key: string;
+  title: string;
+  severity: "critical" | "high" | "medium" | "low" | string;
+  status: "open" | "accepted" | "remediated" | string;
+  category: string;
+  summary: string;
+  recommendation: string | null;
+  evidence: Record<string, unknown>;
+  resolved_by_user_id: number | null;
+  resolved_note: string | null;
+  resolved_at: string | null;
+  last_scanned_at: string;
+  updated_at: string;
+};
+
+export type AdminPermission = {
+  id: number;
+  code: string;
+  name: string;
+  group: string;
+  description?: string | null;
+};
+
+export type AdminStaff = {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  role: string;
+  is_active: boolean;
+  is_super_admin: boolean;
+  created_at: string;
+  permissions: string[];
+};

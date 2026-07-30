@@ -194,6 +194,69 @@ const getUserStats = async (req, res, next) => {
   }
 };
 
+const listStaff = async (req, res, next) => {
+  try {
+    const result = await userService.listStaff(req.query);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getStaffById = async (req, res, next) => {
+  try {
+    const result = await userService.getStaffById(req.params.id);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const createStaff = async (req, res, next) => {
+  try {
+    const result = await userService.createStaff(req.body || {});
+    return sendSuccess(res, result, "success", 201);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const updateStaff = async (req, res, next) => {
+  try {
+    const result = await userService.updateStaff(req.params.id, req.body || {});
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const updateStaffPermissions = async (req, res, next) => {
+  try {
+    const result = await userService.updateStaffPermissions(req.params.id, req.body?.permissions || []);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const updateStaffStatus = async (req, res, next) => {
+  try {
+    const result = await userService.updateStaffStatus(req.params.id, req.body?.is_active);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getPermissionCatalog = async (_req, res, next) => {
+  try {
+    const result = await userService.getPermissionCatalog();
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
   getUsers,
   getMe,
@@ -214,4 +277,11 @@ module.exports = {
   exportUsersExcel,
   exportUsersPdf,
   getUserStats,
+  listStaff,
+  getStaffById,
+  createStaff,
+  updateStaff,
+  updateStaffPermissions,
+  updateStaffStatus,
+  getPermissionCatalog,
 };

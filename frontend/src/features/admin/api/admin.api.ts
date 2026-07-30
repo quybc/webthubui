@@ -10,10 +10,16 @@ import type {
   AdminPagination,
   AdminProduct,
   AdminProductStats,
+  AdminPermission,
   AdminUser,
   AdminUserStats,
   AdminDashboardStats,
+  AdminStaff,
   BannerItem,
+  SecurityActivityItem,
+  SecurityFinding,
+  SecurityOverview,
+  SecuritySecretHealth,
   WholesaleApplication,
   WholesaleReviewHistoryItem,
 } from "../types/admin.types";
@@ -403,14 +409,31 @@ export const testEmailSettings = async (email: string): Promise<any> => {
   return unwrap(res.data);
 };
 
-export const testZaloSettings = async (phone: string): Promise<any> => {
-  const res = await api.post<ApiResponse<any>>("/api/admin/settings/test-zalo", { phone });
+export const testZaloSettings = async (payload: string | { phone: string; mode?: "development" | "production" }): Promise<any> => {
+  const body = typeof payload === "string" ? { phone: payload } : payload;
+  const res = await api.post<ApiResponse<any>>("/api/admin/settings/test-zalo", body);
   return unwrap(res.data);
 };
 
-export const getZaloTemplates = async (): Promise<any[]> => {
-  const res = await api.get<ApiResponse<any[]>>("/api/admin/settings/zalo-templates");
-  return unwrap(res.data);
+export type ApprovedZaloTemplate = {
+  templateId: string;
+  templateName: string;
+  status?: string;
+  rawStatus?: string;
+  category?: string;
+  variables?: string[];
+  lastSyncedAt?: string;
+  preview?: string;
+  raw?: Record<string, unknown>;
+};
+
+export const getZaloTemplates = async (): Promise<ApprovedZaloTemplate[]> => {
+  const res = await api.get("/api/admin/settings/zalo-templates");
+  const payload = res.data as ApiResponse<ApprovedZaloTemplate[]> & { error?: boolean };
+  if ((payload as { error?: boolean }).error) {
+    throw new Error(payload.message || "Khong the lay danh sach template tu Zalo");
+  }
+  return unwrap(payload);
 };
 
 export const sendZaloBroadcast = async (payload: {
@@ -455,6 +478,10 @@ export type PancakeConfigData = {
 export type PancakeTestResponse = {
   connected: boolean;
   message: string;
+  products_ok?: boolean;
+  warehouses_ok?: boolean;
+  product_total?: number;
+  warehouse_count?: number;
 };
 
 export type PancakeSyncResponse = {
@@ -462,6 +489,13 @@ export type PancakeSyncResponse = {
   processed: number;
   inserted: number;
   updated: number;
+  skipped: number;
+  valid_phone_count: number;
+  invalid_phone_count: number;
+  duplicate_phone_count: number;
+  staged_count: number;
+  approved_count: number;
+  merged_count: number;
   totalSynced: number;
   errors: string[];
   has_more?: boolean;
@@ -471,6 +505,7 @@ export type PancakePreviewCustomer = {
   pancake_customer_id: string;
   full_name: string;
   phone: string;
+  phone_normalized?: string;
   email: string;
   order_count: number;
   purchased_amount: number;
@@ -478,10 +513,22 @@ export type PancakePreviewCustomer = {
   inserted_at: string | null;
   is_existing: boolean;
   is_approved?: boolean;
+  sync_status?:
+    | "draft"
+    | "approved"
+    | "merged"
+    | "invalid_phone"
+    | "duplicate_candidate"
+    | "synced_only"
+    | "invited"
+    | "activated";
+  sync_note?: string | null;
   db_record: {
     id: number;
     pancake_customer_id: string;
     full_name: string;
+    phone?: string;
+    phone_normalized?: string;
     email: string;
     order_count: number;
     purchased_amount: number;
@@ -489,6 +536,8 @@ export type PancakePreviewCustomer = {
     inserted_at: string | null;
     sync_at: string;
     is_approved?: boolean;
+    sync_status?: string;
+    sync_note?: string | null;
   } | null;
 };
 
@@ -500,6 +549,13 @@ export type PancakePreviewResponse = {
   totalSyncedInDb: number;
   total?: number | null;
   total_pages?: number | null;
+  preview_scope?: "database" | "api_page_sample";
+  valid_phone_count?: number;
+  invalid_phone_count?: number;
+  duplicate_phone_count?: number;
+  staged_count?: number;
+  approved_count?: number;
+  merged_count?: number;
 };
 
 export const getPancakeConfig = async (): Promise<PancakeConfigData> => {
@@ -526,10 +582,11 @@ export const previewPancakeCustomers = async (
   source?: string,
   start_date?: string,
   end_date?: string,
-  is_active?: string
+  is_active?: string,
+  approval_status?: string
 ): Promise<PancakePreviewResponse> => {
   const res = await api.get<ApiResponse<PancakePreviewResponse>>("/api/admin/pancake/preview", {
-    params: { page, limit, search, sort_by, sort_order, source, start_date, end_date, is_active }
+    params: { page, limit, search, sort_by, sort_order, source, start_date, end_date, is_active, approval_status }
   });
   return unwrap(res.data);
 };
@@ -558,8 +615,15 @@ export type PancakeSyncTaskStatus = {
   inserted: number;
   updated: number;
   skipped: number;
+  valid_phone_count: number;
+  invalid_phone_count: number;
+  duplicate_phone_count: number;
+  staged_count: number;
+  approved_count: number;
+  merged_count: number;
   errors: string[];
   has_more: boolean;
+  last_checkpoint_at?: string | null;
 };
 
 export const startPancakeBackgroundSync = async (months: string): Promise<{ task_id: string }> => {
@@ -594,6 +658,103 @@ export const cancelPancakeSyncTask = async (taskId: string): Promise<PancakeSync
   return unwrap(res.data);
 };
 
+export type PancakeProductStatus = "all" | "pending_mapping" | "ready" | "published" | "error";
+
+export type PancakeStagedProduct = {
+  id: number;
+  pancake_product_id: string;
+  mapped_product_id: number | null;
+  name: string;
+  source_category_id: string | null;
+  source_category_name: string | null;
+  variation_count: number;
+  active_variation_count: number;
+  retail_price_min: number;
+  stock_total: number;
+  status: Exclude<PancakeProductStatus, "all">;
+  sync_note: string | null;
+  images: string[];
+  updated_at: string;
+};
+
+export type PancakeProductStats = {
+  total: number;
+  ready: number;
+  pending_mapping: number;
+  published: number;
+  error: number;
+};
+
+export type PancakeProductStagedResponse = {
+  items: PancakeStagedProduct[];
+  pagination: AdminPagination;
+  stats: PancakeProductStats;
+};
+
+export type PancakeProductCategoryMapping = {
+  id: number;
+  source_category_id: string;
+  source_category_name: string | null;
+  category_id: number;
+  is_active: boolean;
+  Category?: { id: number; name: string; slug?: string };
+};
+
+export const listPancakeStagedProducts = async (query: {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: PancakeProductStatus;
+}): Promise<PancakeProductStagedResponse> => {
+  const res = await api.get<ApiResponse<PancakeProductStagedResponse>>("/api/admin/pancake/products/staged", {
+    params: query,
+  });
+  return unwrap(res.data);
+};
+
+export const startPancakeProductSync = async (): Promise<{ task_id: string }> => {
+  const res = await api.post<ApiResponse<{ task_id: string }>>("/api/admin/pancake/products/sync");
+  return unwrap(res.data);
+};
+
+export const getActivePancakeProductSyncTask = async (): Promise<PancakeSyncTaskStatus | null> => {
+  const res = await api.get<ApiResponse<PancakeSyncTaskStatus | null>>("/api/admin/pancake/product-sync-tasks/active");
+  return unwrap(res.data);
+};
+
+export const getPancakeProductSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
+  const res = await api.get<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/product-sync-tasks/${taskId}`);
+  return unwrap(res.data);
+};
+
+export const approvePancakeProduct = async (id: number): Promise<AdminProduct> => {
+  const res = await api.post<ApiResponse<AdminProduct>>(`/api/admin/pancake/products/${id}/approve`);
+  return unwrap(res.data);
+};
+
+export const bulkApprovePancakeProducts = async (ids: number[]): Promise<{ success_count: number; fail_count: number; errors: Array<{ id: number; message: string }> }> => {
+  const res = await api.post<ApiResponse<{ success_count: number; fail_count: number; errors: Array<{ id: number; message: string }> }>>("/api/admin/pancake/products/bulk-approve", { ids });
+  return unwrap(res.data);
+};
+
+export const listPancakeProductCategoryMappings = async (): Promise<{
+  mappings: PancakeProductCategoryMapping[];
+  source_categories: Array<{ source_category_id: string; source_category_name: string | null }>;
+}> => {
+  const res = await api.get<ApiResponse<{
+    mappings: PancakeProductCategoryMapping[];
+    source_categories: Array<{ source_category_id: string; source_category_name: string | null }>;
+  }>>("/api/admin/pancake/product-category-mappings");
+  return unwrap(res.data);
+};
+
+export const savePancakeProductCategoryMappings = async (
+  items: Array<{ source_category_id: string; source_category_name?: string | null; category_id: number; is_active?: boolean }>,
+): Promise<{ saved_count: number; mappings: PancakeProductCategoryMapping[] }> => {
+  const res = await api.post<ApiResponse<{ saved_count: number; mappings: PancakeProductCategoryMapping[] }>>("/api/admin/pancake/product-category-mappings", { items });
+  return unwrap(res.data);
+};
+
 export type CustomerMasterItem = {
   id: number;
   phone: string;
@@ -602,6 +763,9 @@ export type CustomerMasterItem = {
   email: string;
   source: "PANCAKE" | "WEB" | "MERGED";
   has_web_account: boolean;
+  activation_status?: "synced_only" | "invited" | "activated";
+  activation_invited_at?: string | null;
+  activated_at?: string | null;
   web_user_id: number | null;
   pancake_customer_id: string;
   zalo_opt_in_status: "unknown" | "opted_in" | "opted_out";
@@ -622,10 +786,108 @@ export type MessageTemplateBinding = {
   code: string;
   name: string;
   category: "transactional" | "campaign";
+  trigger_type: "otp" | "delivery_completed" | "campaign" | "transactional";
   zalo_template_id: string;
+  description?: string | null;
+  send_mode: "development" | "production";
+  is_auto_enabled: boolean;
   variable_mapping: Record<string, string>;
   default_values: Record<string, string>;
   is_active: boolean;
+};
+
+export type ZaloActivityItem = {
+  id: number;
+  source?: string;
+  source_event_key?: string;
+  trigger_code?: string;
+  template_binding_code: string;
+  template_id: string;
+  order_code?: string | null;
+  phone?: string | null;
+  customer_name?: string | null;
+  status: string;
+  payload?: Record<string, unknown>;
+  response_data?: Record<string, unknown>;
+  error_message?: string | null;
+  sent_at?: string | null;
+  createdAt?: string;
+  created_at?: string;
+  mode?: string;
+  name?: string;
+  success_count?: number;
+  fail_count?: number;
+  stub_count?: number;
+};
+
+export type ZaloSecretHealth = {
+  key: string;
+  masked_value: string;
+  source: "env" | "db" | "missing";
+  is_set: boolean;
+  overridden_by_env: boolean;
+  last_updated_at?: string | null;
+};
+
+export type ZaloWorkflowStatus = {
+  code: string;
+  title: string;
+  template_id: string;
+  binding_code: string;
+  binding_name: string;
+  is_binding_present: boolean;
+  is_active: boolean;
+  is_auto_enabled: boolean;
+  ready: boolean;
+  issues: string[];
+};
+
+export type ZaloSetupOverview = {
+  connection: {
+    app_id_set: boolean;
+    access_token_set: boolean;
+    refresh_token_set: boolean;
+    app_secret_set: boolean;
+    mode: "development" | "production";
+    dev_test_phones: string[];
+    points_divisor: number;
+  };
+  secrets: {
+    access_token: ZaloSecretHealth | null;
+    refresh_token: ZaloSecretHealth | null;
+    app_secret: ZaloSecretHealth | null;
+  };
+  bindings: MessageTemplateBinding[];
+  workflows: ZaloWorkflowStatus[];
+  recommendations: string[];
+};
+
+export type ZaloStatsResponse = {
+  totals: {
+    total: number;
+    sent: number;
+    delivered: number;
+    failed: number;
+    blocked: number;
+    stub: number;
+    pending: number;
+  };
+  by_trigger: Record<string, {
+    total: number;
+    sent: number;
+    delivered: number;
+    failed: number;
+    blocked: number;
+    stub: number;
+    pending: number;
+  }>;
+  by_day: Array<{
+    day: string;
+    trigger_code: string;
+    status: string;
+    count: number | string;
+  }>;
+  recent_failures: ZaloActivityItem[];
 };
 
 export const listCustomerMasters = async (query: Record<string, string | number>): Promise<{ items: CustomerMasterItem[]; pagination: AdminPagination }> => {
@@ -635,6 +897,21 @@ export const listCustomerMasters = async (query: Record<string, string | number>
 
 export const updateCustomerMaster = async (id: number, payload: Partial<CustomerMasterItem> & { customer_tags?: string[] | string }): Promise<CustomerMasterItem> => {
   const res = await api.patch<ApiResponse<CustomerMasterItem>>(`/api/admin/customer-masters/${id}`, payload);
+  return unwrap(res.data);
+};
+
+export const inviteCustomerMasterActivation = async (ids: number[]): Promise<{
+  success_count: number;
+  fail_count: number;
+  details: Array<{ id: number; phone: string; success: boolean; message?: string }>;
+}> => {
+  const res = await api.post<
+    ApiResponse<{
+      success_count: number;
+      fail_count: number;
+      details: Array<{ id: number; phone: string; success: boolean; message?: string }>;
+    }>
+  >("/api/admin/customer-masters/invite-activation", { ids });
   return unwrap(res.data);
 };
 
@@ -668,3 +945,173 @@ export const sendZaloCampaign = async (payload: { name?: string; binding_code: s
   return unwrap(res.data);
 };
 
+export const testZaloTemplate = async (payload: { phone: string; template_id: string; payload: Record<string, string | number | boolean>; mode?: "development" | "production" }) => {
+  const res = await api.post<ApiResponse<any>>("/api/admin/zalo/test-template", payload);
+  return unwrap(res.data);
+};
+
+export const testZaloTrigger = async (payload: { binding_code: string; phone: string; runtime_context: Record<string, string>; mode?: "development" | "production" }) => {
+  const res = await api.post<ApiResponse<any>>("/api/admin/zalo/test-trigger", payload);
+  return unwrap(res.data);
+};
+
+export const getZaloActivity = async (limit = 20): Promise<{ trigger_logs: ZaloActivityItem[]; campaign_runs: ZaloActivityItem[] }> => {
+  const res = await api.get<ApiResponse<{ trigger_logs: ZaloActivityItem[]; campaign_runs: ZaloActivityItem[] }>>("/api/admin/zalo/activity", {
+    params: { limit },
+  });
+  return unwrap(res.data);
+};
+
+export const getZaloLogs = async (params: {
+  limit?: number;
+  trigger_code?: string;
+  status?: string;
+  date_from?: string;
+  date_to?: string;
+  search?: string;
+}): Promise<ZaloActivityItem[]> => {
+  const res = await api.get<ApiResponse<ZaloActivityItem[]>>("/api/admin/zalo/logs", { params });
+  return unwrap(res.data);
+};
+
+export const getZaloStats = async (params?: {
+  date_from?: string;
+  date_to?: string;
+}): Promise<ZaloStatsResponse> => {
+  const res = await api.get<ApiResponse<ZaloStatsResponse>>("/api/admin/zalo/stats", { params });
+  return unwrap(res.data);
+};
+
+export const getZaloSetupOverview = async (): Promise<ZaloSetupOverview> => {
+  const res = await api.get<ApiResponse<ZaloSetupOverview>>("/api/admin/zalo/setup-overview");
+  return unwrap(res.data);
+};
+
+export const updateZaloSecrets = async (payload: {
+  access_token?: string;
+  refresh_token?: string;
+  app_secret?: string;
+}): Promise<ZaloSetupOverview> => {
+  const res = await api.put<ApiResponse<ZaloSetupOverview>>("/api/admin/zalo/secrets", payload);
+  return unwrap(res.data);
+};
+
+export const applyZaloStandardSetup = async (payload: {
+  app_id: string;
+  otp_template_id: string;
+  delivery_template_id: string;
+  order_success_template_id: string;
+  enable_delivery_completed: boolean;
+  enable_order_success: boolean;
+  mode: "development" | "production";
+  dev_test_phones: string;
+  points_divisor: string;
+}): Promise<ZaloSetupOverview> => {
+  const res = await api.post<ApiResponse<ZaloSetupOverview>>("/api/admin/zalo/apply-standard-setup", payload);
+  return unwrap(res.data);
+};
+
+export const listAdminStaff = async (query: {
+  page: number;
+  limit: number;
+  search: string;
+}): Promise<{ items: AdminStaff[]; pagination: AdminPagination }> => {
+  const res = await api.get<ApiResponse<{ items: AdminStaff[]; pagination: AdminPagination }>>("/api/admin/staff", {
+    params: query,
+  });
+  return unwrap(res.data);
+};
+
+export const getAdminStaff = async (id: number): Promise<AdminStaff> => {
+  const res = await api.get<ApiResponse<AdminStaff>>(`/api/admin/staff/${id}`);
+  return unwrap(res.data);
+};
+
+export const listAdminPermissions = async (): Promise<AdminPermission[]> => {
+  const res = await api.get<ApiResponse<AdminPermission[]>>("/api/admin/staff/permissions");
+  return unwrap(res.data);
+};
+
+export const createAdminStaff = async (payload: {
+  full_name: string;
+  email: string;
+  phone: string;
+  password: string;
+  address?: string;
+  permissions: string[];
+  is_active?: boolean;
+}): Promise<AdminStaff> => {
+  const res = await api.post<ApiResponse<AdminStaff>>("/api/admin/staff", payload);
+  return unwrap(res.data);
+};
+
+export const updateAdminStaff = async (
+  id: number,
+  payload: Partial<{
+    full_name: string;
+    email: string;
+    phone: string;
+    password: string;
+    address: string;
+    is_active: boolean;
+    permissions: string[];
+  }>,
+): Promise<AdminStaff> => {
+  const res = await api.put<ApiResponse<AdminStaff>>(`/api/admin/staff/${id}`, payload);
+  return unwrap(res.data);
+};
+
+export const updateAdminStaffPermissions = async (id: number, permissions: string[]): Promise<AdminStaff> => {
+  const res = await api.put<ApiResponse<AdminStaff>>(`/api/admin/staff/${id}/permissions`, { permissions });
+  return unwrap(res.data);
+};
+
+export const updateAdminStaffStatus = async (id: number, is_active: boolean): Promise<AdminStaff> => {
+  const res = await api.put<ApiResponse<AdminStaff>>(`/api/admin/staff/${id}/status`, { is_active });
+  return unwrap(res.data);
+};
+
+export const getSecurityOverview = async (): Promise<SecurityOverview> => {
+  const res = await api.get<ApiResponse<SecurityOverview>>("/api/admin/security/overview");
+  return unwrap(res.data);
+};
+
+export const getSecurityPolicies = async (): Promise<Record<string, string>> => {
+  const res = await api.get<ApiResponse<Record<string, string>>>("/api/admin/security/policies");
+  return unwrap(res.data);
+};
+
+export const updateSecurityPolicies = async (payload: Record<string, string>): Promise<Record<string, string>> => {
+  const res = await api.put<ApiResponse<Record<string, string>>>("/api/admin/security/policies", payload);
+  return unwrap(res.data);
+};
+
+export const getSecuritySecrets = async (): Promise<SecuritySecretHealth[]> => {
+  const res = await api.get<ApiResponse<SecuritySecretHealth[]>>("/api/admin/security/secrets");
+  return unwrap(res.data);
+};
+
+export const updateSecuritySecret = async (key: string, value: string): Promise<SecuritySecretHealth> => {
+  const res = await api.put<ApiResponse<SecuritySecretHealth>>(`/api/admin/security/secrets/${key}`, { value });
+  return unwrap(res.data);
+};
+
+export const getSecurityActivity = async (limit = 50): Promise<SecurityActivityItem[]> => {
+  const res = await api.get<ApiResponse<SecurityActivityItem[]>>("/api/admin/security/activity", {
+    params: { limit },
+  });
+  return unwrap(res.data);
+};
+
+export const getSecurityFindings = async (): Promise<SecurityFinding[]> => {
+  const res = await api.get<ApiResponse<SecurityFinding[]>>("/api/admin/security/findings");
+  return unwrap(res.data);
+};
+
+export const updateSecurityFinding = async (
+  id: number,
+  payload: Partial<Pick<SecurityFinding, "status" | "resolved_note">>,
+): Promise<SecurityFinding> => {
+  const res = await api.patch<ApiResponse<SecurityFinding>>(`/api/admin/security/findings/${id}`, payload);
+  return unwrap(res.data);
+};

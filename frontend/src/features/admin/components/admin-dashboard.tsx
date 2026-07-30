@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -35,8 +35,11 @@ import PancakeSyncPanel from "./pancake-sync-panel";
 import FaqManagement from "./faq-management";
 import BrandManagement from "./brand-management";
 import PromotionManagement from "../../promotion/components/promotion-management";
+import StaffManagementPanel from "./staff-management-panel";
 import WholesaleVerificationPanel from "./wholesale-verification-panel";
-import { clearAuthSession } from "@/lib/auth";
+import SecurityCenterPanel from "./security-center-panel";
+import { clearAuthSession, getAuthPermissions, getIsSuperAdmin } from "@/lib/auth";
+import { ADMIN_PERMISSIONS, hasAdminPermission } from "../admin-permissions";
 import type { AdminCategory, AdminProduct } from "../types/admin.types";
 import {
   createAdminProduct,
@@ -180,13 +183,26 @@ export default function AdminDashboard() {
   }, [isDarkMode]);
 
   const [activeMenu, setActiveMenu] = useState<
-    "overview" | "categories" | "products" | "orders" | "users" | "settings" | "faqs" | "brands" | "promotions" | "wholesale_verification"
+    "overview" | "categories" | "products" | "orders" | "users" | "staff" | "shipping" | "settings" | "faqs" | "brands" | "promotions" | "wholesale_verification" | "security"
   >(
     "overview",
   );
   const [settingsTab, setSettingsTab] = useState<
-    "banners" | "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "pancake"
+    "banners" | "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "pancake" | "shipping" | "about"
   >("banners");
+
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const menuParam = searchParams.get("menu");
+    const tabParam = searchParams.get("tab");
+    if (menuParam) {
+      setActiveMenu(menuParam as any);
+    }
+    if (tabParam) {
+      setSettingsTab(tabParam as any);
+    }
+  }, [searchParams]);
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
@@ -198,6 +214,35 @@ export default function AdminDashboard() {
   useEffect(() => {
     localStorage.setItem("admin_sidebar_collapsed", String(isSidebarCollapsed));
   }, [isSidebarCollapsed]);
+
+  const authPermissions = useMemo(
+    () => (typeof window !== "undefined" ? getAuthPermissions() : []),
+    [],
+  );
+  const isSuperAdmin = useMemo(
+    () => (typeof window !== "undefined" ? getIsSuperAdmin() : false),
+    [],
+  );
+  const canAccessAdmin = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.ADMIN_ACCESS, isSuperAdmin);
+  const canViewDashboard = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.DASHBOARD_VIEW, isSuperAdmin);
+  const canViewOrders = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.ORDERS_VIEW, isSuperAdmin);
+  const canManageOrders = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.ORDERS_MANAGE, isSuperAdmin);
+  const canManageProducts = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.PRODUCTS_MANAGE, isSuperAdmin);
+  const canManageCategories = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.CATEGORIES_MANAGE, isSuperAdmin);
+  const canManageBrands = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.BRANDS_MANAGE, isSuperAdmin);
+  const canManageBanners = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.BANNERS_MANAGE, isSuperAdmin);
+  const canManagePromotions = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.PROMOTIONS_MANAGE, isSuperAdmin);
+  const canManageFaqs = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.FAQS_MANAGE, isSuperAdmin);
+  const canManageChatbot = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.CHATBOT_MANAGE, isSuperAdmin);
+  const canViewCustomers = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.CUSTOMERS_VIEW, isSuperAdmin);
+  const canManageCustomers = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.CUSTOMERS_MANAGE, isSuperAdmin);
+  const canDeleteCustomers = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.CUSTOMERS_DELETE, isSuperAdmin);
+  const canReviewWholesale = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.WHOLESALE_REVIEW, isSuperAdmin);
+  const canManageSettings = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.SETTINGS_MANAGE, isSuperAdmin);
+  const canManageIntegrations = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.INTEGRATIONS_MANAGE, isSuperAdmin);
+  const canManageStaff = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.STAFF_MANAGE, isSuperAdmin);
+  const canViewSecurity = hasAdminPermission(authPermissions, ADMIN_PERMISSIONS.SECURITY_VIEW, isSuperAdmin);
+  const shouldHideTopHeader = activeMenu === "settings" && (settingsTab === "pancake" || settingsTab === "zalo");
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     sales: true,
@@ -650,6 +695,14 @@ export default function AdminDashboard() {
             action: () => setActiveMenu("orders"),
             isActive: activeMenu === "orders",
           },
+          {
+            id: "shipping_config",
+            label: "Cấu hình Vận chuyển",
+            action: () => {
+              setActiveMenu("shipping");
+            },
+            isActive: activeMenu === "shipping",
+          },
         ],
       },
       {
@@ -685,7 +738,7 @@ export default function AdminDashboard() {
         submenus: [
           {
             id: "users_list",
-            label: "Khách hàng & Nhân viên",
+            label: "Khách hàng",
             action: () => setActiveMenu("users"),
             isActive: activeMenu === "users",
           },
@@ -699,6 +752,19 @@ export default function AdminDashboard() {
         ],
       },
       {
+        id: "staff_group",
+        label: "Nhân viên & Phân quyền",
+        icon: Building,
+        submenus: [
+          {
+            id: "staff_list",
+            label: "Quản lý nhân viên",
+            action: () => setActiveMenu("staff"),
+            isActive: activeMenu === "staff",
+          },
+        ],
+      },
+      {
         id: "marketing",
         label: "Tiếp thị & Khuyến mãi",
         icon: Tags,
@@ -708,24 +774,6 @@ export default function AdminDashboard() {
             label: "Chương trình khuyến mãi",
             action: () => setActiveMenu("promotions"),
             isActive: activeMenu === "promotions",
-          },
-          {
-            id: "banners",
-            label: "Banners & Quảng cáo",
-            action: () => {
-              setActiveMenu("settings");
-              setSettingsTab("banners");
-            },
-            isActive: activeMenu === "settings" && settingsTab === "banners",
-          },
-          {
-            id: "reviews",
-            label: "Đánh giá khách hàng",
-            action: () => {
-              setActiveMenu("settings");
-              setSettingsTab("reviews");
-            },
-            isActive: activeMenu === "settings" && settingsTab === "reviews",
           },
         ],
       },
@@ -745,11 +793,8 @@ export default function AdminDashboard() {
           },
           {
             id: "zalo",
-            label: "Zalo CRM & ZNS",
-            action: () => {
-              setActiveMenu("settings");
-              setSettingsTab("zalo");
-            },
+            label: "Zalo ZNS & Tin nhắn",
+            action: () => router.push("/admin/zns"),
             isActive: activeMenu === "settings" && settingsTab === "zalo",
           },
           {
@@ -761,10 +806,62 @@ export default function AdminDashboard() {
         ],
       },
       {
+        id: "security",
+        label: "Security Center",
+        icon: Bell,
+        action: () => setActiveMenu("security"),
+        isActive: activeMenu === "security",
+      },
+      {
         id: "settings",
-        label: "Cấu hình & Thiết lập",
+        label: "Website & Hệ thống",
         icon: Settings,
         submenus: [
+          {
+            id: "theme_favicon",
+            label: "Giao diện & Favicon",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("theme");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "theme",
+          },
+          {
+            id: "banners",
+            label: "Banner trang chủ",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("banners");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "banners",
+          },
+          {
+            id: "about_page",
+            label: "Trang Giới thiệu",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("about");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "about",
+          },
+          {
+            id: "footer_config",
+            label: "Cấu hình Footer",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("footer");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "footer",
+          },
+          {
+            id: "reviews",
+            label: "Đánh giá khách hàng",
+            action: () => {
+              setActiveMenu("settings");
+              setSettingsTab("reviews");
+            },
+            isActive: activeMenu === "settings" && settingsTab === "reviews",
+          },
           {
             id: "general_notifications",
             label: "Cài đặt chung & Popup",
@@ -783,28 +880,126 @@ export default function AdminDashboard() {
             },
             isActive: activeMenu === "settings" && settingsTab === "email",
           },
-          {
-            id: "theme_favicon",
-            label: "Giao diện & Favicon",
-            action: () => {
-              setActiveMenu("settings");
-              setSettingsTab("theme");
-            },
-            isActive: activeMenu === "settings" && settingsTab === "theme",
-          },
-          {
-            id: "footer_config",
-            label: "Cấu hình Footer",
-            action: () => {
-              setActiveMenu("settings");
-              setSettingsTab("footer");
-            },
-            isActive: activeMenu === "settings" && settingsTab === "footer",
-          },
         ],
       },
     ];
   }, [activeMenu, settingsTab, stats, userStats]);
+
+  const visibleMenuGroups = useMemo(() => {
+    const visibleSubmenus = new Set<string>([
+      ...(canViewOrders ? ["orders"] : []),
+      ...(canManageProducts ? ["products_list"] : []),
+      ...(canManageCategories ? ["categories"] : []),
+      ...(canManageBrands ? ["brands"] : []),
+      ...(canViewCustomers ? ["users_list"] : []),
+      ...(canManageStaff ? ["staff_list"] : []),
+      ...(canReviewWholesale ? ["wholesale_verify"] : []),
+      ...(canManagePromotions ? ["promotions"] : []),
+      ...(canManageBanners ? ["banners"] : []),
+      ...(canManageIntegrations ? ["reviews", "pancake", "zalo"] : []),
+      ...(canManageFaqs || canManageChatbot ? ["chatbot"] : []),
+      ...(canManageSettings ? ["general_notifications", "email_smtp", "theme_favicon", "footer_config", "shipping_config", "about_page"] : []),
+    ]);
+
+    return menuGroups
+      .map((group) => {
+        if (!group.submenus?.length) {
+          if (group.id === "overview" && canViewDashboard) return group;
+          if (group.id === "security" && canViewSecurity) return group;
+          return null;
+        }
+        const submenus = group.submenus.filter((item) => visibleSubmenus.has(item.id));
+        if (!submenus.length) return null;
+        return { ...group, submenus };
+      })
+      .filter(Boolean) as MenuGroup[];
+  }, [
+    canManageBanners,
+    canManageBrands,
+    canManageCategories,
+    canManageChatbot,
+    canManageFaqs,
+    canManageIntegrations,
+    canManageProducts,
+    canManagePromotions,
+    canManageSettings,
+    canManageStaff,
+    canViewSecurity,
+    canReviewWholesale,
+    canViewCustomers,
+    canViewDashboard,
+    canViewOrders,
+    menuGroups,
+  ]);
+
+  useEffect(() => {
+    if (!canAccessAdmin) return;
+    const hasSettingsAccess =
+      (settingsTab === "about" && canManageSettings) ||
+      (settingsTab === "banners" && canManageBanners) ||
+      (settingsTab === "notifications" && canManageSettings) ||
+      (settingsTab === "reviews" && canManageIntegrations) ||
+      (settingsTab === "theme" && canManageSettings) ||
+      (settingsTab === "footer" && canManageSettings) ||
+      (settingsTab === "email" && canManageSettings) ||
+      (settingsTab === "pancake" && canManageIntegrations) ||
+      (settingsTab === "zalo" && canManageIntegrations);
+
+    const allowed =
+      (activeMenu === "overview" && canViewDashboard) ||
+      (activeMenu === "orders" && canViewOrders) ||
+      (activeMenu === "products" && canManageProducts) ||
+      (activeMenu === "categories" && canManageCategories) ||
+      (activeMenu === "brands" && canManageBrands) ||
+      (activeMenu === "users" && canViewCustomers) ||
+      (activeMenu === "staff" && canManageStaff) ||
+      (activeMenu === "shipping" && canManageSettings) ||
+      (activeMenu === "wholesale_verification" && canReviewWholesale) ||
+      (activeMenu === "promotions" && canManagePromotions) ||
+      (activeMenu === "security" && canViewSecurity) ||
+      (activeMenu === "faqs" && (canManageFaqs || canManageChatbot)) ||
+      (activeMenu === "settings" && hasSettingsAccess);
+
+    if (allowed) return;
+
+    if (canViewDashboard) {
+      setActiveMenu("overview");
+      return;
+    }
+    if (canViewOrders) {
+      setActiveMenu("orders");
+      return;
+    }
+    if (canManageProducts) {
+      setActiveMenu("products");
+      return;
+    }
+    if (canViewCustomers) {
+      setActiveMenu("users");
+      return;
+    }
+    if (canManageStaff) {
+      setActiveMenu("staff");
+    }
+  }, [
+    activeMenu,
+    canAccessAdmin,
+    canManageBanners,
+    canManageBrands,
+    canManageCategories,
+    canManageFaqs,
+    canManageIntegrations,
+    canManageProducts,
+    canManagePromotions,
+    canManageSettings,
+    canManageStaff,
+    canReviewWholesale,
+    canViewCustomers,
+    canViewDashboard,
+    canViewOrders,
+    settingsTab,
+    canManageChatbot,
+  ]);
 
   return (
     <div className={`admin-theme-container ${isDarkMode ? "dark" : ""} rounded-2xl border border-[#dbe7e4] dark:border-[#2b4c43] bg-[#f4f7f6] dark:bg-[#0c1613] p-3 shadow-sm`}>
@@ -834,7 +1029,7 @@ export default function AdminDashboard() {
 
             {/* Menu groups */}
             <div className="space-y-1">
-              {menuGroups.map((group) => {
+              {visibleMenuGroups.map((group) => {
                 const hasSub = !!group.submenus;
                 const isGroupActive = group.isActive || (group.submenus && group.submenus.some(sub => sub.isActive));
                 const isGroupOpen = openGroups[group.id];
@@ -1014,7 +1209,7 @@ export default function AdminDashboard() {
         </aside>
 
         <section className="space-y-4">
-          <header className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#dbe7e4] dark:border-[#2b4c43] bg-white dark:bg-[#11221e] p-3">
+          {!shouldHideTopHeader ? <header className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#dbe7e4] dark:border-[#2b4c43] bg-white dark:bg-[#11221e] p-3">
             <div className="min-w-64 flex-1 rounded-lg border border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc] dark:bg-slate-950 px-3 py-2 text-sm text-neutral-500 dark:text-slate-400">
               Tìm kiếm khách hàng, đơn hàng...
             </div>
@@ -1032,9 +1227,9 @@ export default function AdminDashboard() {
             <span className="rounded-lg bg-[#edf4f2] dark:bg-[#1a382e] px-3 py-2 text-xs font-semibold uppercase text-[#1f6a52] dark:text-emerald-400">
               {todayFormatted}
             </span>
-          </header>
+          </header> : null}
 
-          {activeMenu === "overview" ? (
+          {activeMenu === "overview" && canViewDashboard ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
@@ -1203,84 +1398,127 @@ export default function AdminDashboard() {
             </div>
           ) : null}
 
-          {activeMenu === "products" ? (
+          {activeMenu === "products" && canManageProducts ? (
             <ProductManagementPanel />
           ) : null}
 
-          {activeMenu === "categories" ? <CategoryManagementPanel /> : null}
 
-          {activeMenu === "orders" ? <OrderManagementPanel /> : null}
+          {activeMenu === "categories" && canManageCategories ? <CategoryManagementPanel /> : null}
 
-          {activeMenu === "users" ? <UserManagementPanel /> : null}
+          {activeMenu === "orders" && canViewOrders ? <OrderManagementPanel canManage={canManageOrders} /> : null}
 
-          {activeMenu === "wholesale_verification" ? (
+          {activeMenu === "users" && canViewCustomers ? (
+            <UserManagementPanel
+              canManage={canManageCustomers}
+              canDelete={canDeleteCustomers}
+              canReviewWholesale={canReviewWholesale}
+            />
+          ) : null}
+
+          {activeMenu === "staff" && canManageStaff ? <StaffManagementPanel /> : null}
+
+          {activeMenu === "shipping" && canManageSettings ? (
+            <SystemSettingManager activeTab="shipping" />
+          ) : null}
+
+          {activeMenu === "wholesale_verification" && canReviewWholesale ? (
             <WholesaleVerificationPanel />
           ) : null}
 
-          {activeMenu === "settings" ? (
+          {activeMenu === "security" && canViewSecurity ? (
+            <SecurityCenterPanel />
+          ) : null}
+
+          {activeMenu === "settings" && (canManageSettings || canManageBanners || canManageIntegrations) ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-2 gap-1">
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab("banners")}
-                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
-                    settingsTab === "banners"
-                      ? "border-[#1f6a52] text-[#1f6a52]"
-                      : "border-transparent text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  Quản lý Banner
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab("notifications")}
-                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
-                    settingsTab === "notifications"
-                      ? "border-[#1f6a52] text-[#1f6a52]"
-                      : "border-transparent text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  Popup & Khuyến mãi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab("reviews")}
-                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
-                    settingsTab === "reviews"
-                      ? "border-[#1f6a52] text-[#1f6a52]"
-                      : "border-transparent text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  Đánh giá khách hàng
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab("theme")}
-                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
-                    settingsTab === "theme"
-                      ? "border-[#1f6a52] text-[#1f6a52]"
-                      : "border-transparent text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  Giao diện & Favicon
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettingsTab("footer")}
-                  className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
-                    settingsTab === "footer"
-                      ? "border-[#1f6a52] text-[#1f6a52]"
-                      : "border-transparent text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  Cấu hình Footer
-                </button>
-              </div>
+              {!shouldHideTopHeader && (
+                <div className="flex flex-wrap border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-2 gap-1">
+                  {canManageSettings ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("theme")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "theme"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Giao diện & Favicon
+                  </button> : null}
+                  {canManageBanners ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("banners")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "banners"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Quản lý Banner
+                  </button> : null}
+                  {canManageSettings ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("about")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "about"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Trang Giới thiệu
+                  </button> : null}
+                  {canManageSettings ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("footer")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "footer"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Cấu hình Footer
+                  </button> : null}
+                  {canManageIntegrations ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("reviews")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "reviews"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Đánh giá khách hàng
+                  </button> : null}
+                  {canManageSettings ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("notifications")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "notifications"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Cài đặt chung & Popup
+                  </button> : null}
+                  {canManageSettings ? <button
+                    type="button"
+                    onClick={() => setSettingsTab("email")}
+                    className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+                      settingsTab === "email"
+                        ? "border-[#1f6a52] text-[#1f6a52]"
+                        : "border-transparent text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    SMTP & Email
+                  </button> : null}
+                </div>
+              )}
               <div>
-                {settingsTab === "banners" ? (
+                {settingsTab === "banners" && canManageBanners ? (
                   <BannerManager />
-                ) : settingsTab === "pancake" ? (
+                ) : settingsTab === "pancake" && canManageIntegrations ? (
                   <PancakeSyncPanel />
+                ) : settingsTab === "zalo" && canManageIntegrations ? (
+                  <SystemSettingManager activeTab={settingsTab} />
                 ) : (
                   <SystemSettingManager activeTab={settingsTab} />
                 )}
@@ -1288,15 +1526,15 @@ export default function AdminDashboard() {
             </div>
           ) : null}
 
-          {activeMenu === "faqs" ? (
-            <FaqManagement />
+          {activeMenu === "faqs" && (canManageFaqs || canManageChatbot) ? (
+            <FaqManagement canManageFaqs={canManageFaqs} canManageChatbot={canManageChatbot} />
           ) : null}
 
-          {activeMenu === "brands" ? (
+          {activeMenu === "brands" && canManageBrands ? (
             <BrandManagement />
           ) : null}
 
-          {activeMenu === "promotions" ? (
+          {activeMenu === "promotions" && canManagePromotions ? (
             <PromotionManagement />
           ) : null}
         </section>

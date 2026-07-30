@@ -4,17 +4,30 @@ const multer = require("multer");
 const env = require("../config/env");
 const userController = require("../controllers/user.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
-const authorizeRoles = require("../middlewares/role.middleware");
-const { ROLES } = require("../utils/constants");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { authSensitiveRateLimit } = require("../middlewares/security.middleware");
+const { PERMISSIONS } = require("../utils/constants");
+const {
+  normalizeEmail,
+  normalizePhone,
+  requireNonEmpty,
+  sanitizeObject,
+  validateWith,
+} = require("../middlewares/validate.middleware");
 
 const router = express.Router();
 
-// Multer storage for documents
+const ALLOWED_DOCUMENT_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "application/pdf",
+]);
+
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
+  destination: (_req, _file, cb) => {
     cb(null, path.join(env.uploadDir, "documents"));
   },
-  filename: (req, file, cb) => {
+  filename: (_req, file, cb) => {
     const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");
     cb(null, `${Date.now()}_${file.fieldname}_${safe}`);
   },
@@ -22,7 +35,13 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_DOCUMENT_TYPES.has(file.mimetype)) {
+      return cb(new Error("Only JPG, PNG, and PDF documents are allowed"));
+    }
+    return cb(null, true);
+  },
 });
 
 const uploadDocuments = upload.fields([
@@ -32,51 +51,96 @@ const uploadDocuments = upload.fields([
   { name: "store_photos", maxCount: 5 },
 ]);
 
-router.get("/users", authenticate, authorizeRoles(ROLES.ADMIN), userController.getUsers);
-router.get("/users/me", authenticate, userController.getMe);
-router.put("/users/me", authenticate, userController.updateMe);
-router.get("/users/export/excel", authenticate, authorizeRoles(ROLES.ADMIN), userController.exportUsersExcel);
-router.get("/users/export/pdf", authenticate, authorizeRoles(ROLES.ADMIN), userController.exportUsersPdf);
-router.get("/users/stats", authenticate, authorizeRoles(ROLES.ADMIN), userController.getUserStats);
-router.get("/users/:id", authenticate, authorizeRoles(ROLES.ADMIN), userController.getUserById);
-router.put("/users/:id", authenticate, authorizeRoles(ROLES.ADMIN), userController.updateUser);
-router.delete("/users/:id", authenticate, authorizeRoles(ROLES.ADMIN), userController.deleteUser);
+const validateUserMeUpdate = validateWith((req) => ({
+  body: sanitizeObject(req.body, ["full_name", "phone", "address", "gender"], {
+    full_name: (value) => String(value || "").trim(),
+    phone: (value) => normalizePhone(value),
+    address: (value) => String(value || "").trim(),
+    gender: (value) => String(value || "").trim(),
+  }),
+}));
 
-// Wholesale B2B Routes
-router.post("/wholesale/send-otp", userController.sendWholesaleOtp);
-router.post("/wholesale/verify-otp", userController.verifyWholesaleOtp);
+const validateWholesaleSendOtp = validateWith((req) => ({
+  body: {
+    phone: requireNonEmpty(normalizePhone(req.body?.phone), "phone"),
+  },
+}));
+
+const validateWholesaleVerifyOtp = validateWith((req) => ({
+  body: {
+    phone: requireNonEmpty(normalizePhone(req.body?.phone), "phone"),
+    otp_code: requireNonEmpty(req.body?.otp_code, "otp_code"),
+  },
+}));
+
+const validateWholesaleStatus = validateWith((req) => ({
+  query: {
+    email: requireNonEmpty(normalizeEmail(req.query?.email), "email"),
+  },
+}));
+
+router.get("/users", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_VIEW), userController.getUsers);
+router.get("/users/me", authenticate, userController.getMe);
+router.put("/users/me", authenticate, validateUserMeUpdate, userController.updateMe);
+router.get("/users/export/excel", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), userController.exportUsersExcel);
+router.get("/users/export/pdf", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), userController.exportUsersPdf);
+router.get("/users/stats", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_VIEW), userController.getUserStats);
+router.get("/users/:id", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_VIEW), userController.getUserById);
+router.put("/users/:id", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), userController.updateUser);
+router.delete("/users/:id", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_DELETE), userController.deleteUser);
+
+router.post(
+  "/wholesale/send-otp",
+  validateWholesaleSendOtp,
+  authSensitiveRateLimit({ scope: "wholesale_send_otp", identifier: (req) => req.body?.phone }),
+  userController.sendWholesaleOtp,
+);
+router.post(
+  "/wholesale/verify-otp",
+  validateWholesaleVerifyOtp,
+  authSensitiveRateLimit({ scope: "wholesale_verify_otp", identifier: (req) => req.body?.phone }),
+  userController.verifyWholesaleOtp,
+);
 router.post("/wholesale/upgrade", authenticate, userController.upgradeWholesale);
 router.post("/wholesale/register", uploadDocuments, userController.registerWholesale);
-router.get("/wholesale/status", userController.getWholesaleStatusByEmail);
+router.get("/wholesale/status", validateWholesaleStatus, userController.getWholesaleStatusByEmail);
 router.get(
   "/wholesale/applications",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
-  userController.getWholesaleApplications
+  authorizePermissions(PERMISSIONS.WHOLESALE_REVIEW),
+  userController.getWholesaleApplications,
 );
 router.put(
   "/wholesale/request-info/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
-  userController.requestMoreInfoWholesale
+  authorizePermissions(PERMISSIONS.WHOLESALE_REVIEW),
+  userController.requestMoreInfoWholesale,
 );
 router.put(
   "/wholesale/approve/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
-  userController.approveWholesale
+  authorizePermissions(PERMISSIONS.WHOLESALE_REVIEW),
+  userController.approveWholesale,
 );
 router.put(
   "/wholesale/reject/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
-  userController.rejectWholesale
+  authorizePermissions(PERMISSIONS.WHOLESALE_REVIEW),
+  userController.rejectWholesale,
 );
 router.get(
   "/wholesale/history/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
-  userController.getWholesaleReviewHistory
+  authorizePermissions(PERMISSIONS.WHOLESALE_REVIEW),
+  userController.getWholesaleReviewHistory,
 );
+
+router.get("/admin/staff", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.listStaff);
+router.post("/admin/staff", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.createStaff);
+router.get("/admin/staff/permissions", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.getPermissionCatalog);
+router.get("/admin/staff/:id", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.getStaffById);
+router.put("/admin/staff/:id", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.updateStaff);
+router.put("/admin/staff/:id/permissions", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.updateStaffPermissions);
+router.put("/admin/staff/:id/status", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.updateStaffStatus);
 
 module.exports = router;

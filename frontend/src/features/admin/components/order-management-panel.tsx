@@ -8,7 +8,7 @@ import { listAdminOrders, updateAdminOrderStatus } from "../api/admin.api";
 const formatMoney = (value: number | string | undefined | null) =>
   (Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString("vi-VN") + "đ";
 
-export default function OrderManagementPanel() {
+export default function OrderManagementPanel({ canManage = true }: { canManage?: boolean }) {
   const [filterStatus, setFilterStatus] = useState("all");
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
 
@@ -215,7 +215,7 @@ export default function OrderManagementPanel() {
                         {order.createdAt ? new Date(order.createdAt).toLocaleDateString("vi-VN") : "N/A"}
                       </td>
                       <td className="px-5 py-4 text-center flex justify-center gap-2">
-                        {order.status === "pending" && (
+                        {canManage && order.status === "pending" && (
                           <button
                             type="button"
                             onClick={() => mutation.mutate({ id: order.id, status: "confirmed" })}
@@ -225,7 +225,7 @@ export default function OrderManagementPanel() {
                             Xác nhận
                           </button>
                         )}
-                        {(order.status === "pending" || order.status === "confirmed") && (
+                        {canManage && (order.status === "pending" || order.status === "confirmed") && (
                           <button
                             type="button"
                             onClick={() => setCancellingOrderId(order.id)}
@@ -244,6 +244,12 @@ export default function OrderManagementPanel() {
           </div>
         )}
       </div>
+
+      {!canManage ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Tài khoản này chỉ có quyền xem đơn hàng. Các thao tác cập nhật trạng thái đã bị khóa.
+        </div>
+      ) : null}
 
       {/* Modal Xác nhận Hủy */}
       {cancellingOrderId && (

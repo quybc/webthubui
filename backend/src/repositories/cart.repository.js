@@ -1,4 +1,4 @@
-const { Cart, CartItem, Product, Category } = require("../models");
+const { Cart, CartItem, Product, ProductVariant, Category } = require("../models");
 
 /**
  * Tìm giỏ hàng của user (kèm các item và sản phẩm).
@@ -15,6 +15,7 @@ const findCartByUserId = async (userId) => {
             model: Product,
             include: [{ model: Category, attributes: ["id", "name", "slug"] }],
           },
+          { model: ProductVariant },
         ],
       },
     ],
@@ -37,8 +38,8 @@ const getOrCreateCart = async (userId) => {
 /**
  * Tìm một CartItem theo cartId + productId.
  */
-const findCartItem = async (cartId, productId) => {
-  return CartItem.findOne({ where: { cart_id: cartId, product_id: productId } });
+const findCartItem = async (cartId, productId, productVariantId = null) => {
+  return CartItem.findOne({ where: { cart_id: cartId, product_id: productId, product_variant_id: productVariantId } });
 };
 
 /**
@@ -51,8 +52,8 @@ const findCartItemById = async (id, cartId) => {
 /**
  * Thêm item mới vào CartItem.
  */
-const createCartItem = async ({ cartId, productId, quantity }) => {
-  return CartItem.create({ cart_id: cartId, product_id: productId, quantity });
+const createCartItem = async ({ cartId, productId, productVariantId = null, quantity }) => {
+  return CartItem.create({ cart_id: cartId, product_id: productId, product_variant_id: productVariantId, quantity });
 };
 
 /**

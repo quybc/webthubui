@@ -1,0 +1,15 @@
+[ZALO] Error refreshing token: {
+  error_name: 'Invalid secret key',
+  error_reason: '',
+  ref_doc: 'https://developers.zalo.me/docs/api/official-account-api/phu-luc/official-account-access-token-post-4307',
+  error_description: 'Invalid secret key',
+  error: -14004
+}
+[ZALO] Token refresh request failed: Error: Invalid secret key
+    at ZaloService.refreshAccessTokenIfNeeded (C:\ThreeTech\backupthubuisopweb\webthubui\backend\src\services\zalo.service.js:526:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async ZaloService.sendZnsNotification (C:\ThreeTech\backupthubuisopweb\webthubui\backend\src\services\zalo.service.js:594:23)
+    at async ZaloService.sendOtpZns (C:\ThreeTech\backupthubuisopweb\webthubui\backend\src\services\zalo.service.js:748:22)
+    at async sendOtpToPhone (C:\ThreeTech\backupthubuisopweb\webthubui\backend\src\services\auth.service.js:150:26)
+    at async Object.sendForgotPasswordOtp (C:\ThreeTech\backupthubuisopweb\webthubui\backend\src\services\auth.service.js:268:21)
+    at async forgotPassword (C:\ThreeTech\backupthubuisopweb\webthubui\backend\src\controllers\auth.controller.js:93:20)

@@ -22,7 +22,12 @@ const PancakeCustomer = sequelize.define(
     },
     phone: {
       type: DataTypes.STRING(50),
-      allowNull: false,
+      allowNull: true,
+      unique: true,
+    },
+    phone_normalized: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
       unique: true,
     },
     email: {
@@ -61,6 +66,15 @@ const PancakeCustomer = sequelize.define(
       allowNull: false,
       defaultValue: false,
     },
+    sync_status: {
+      type: DataTypes.STRING(30),
+      allowNull: false,
+      defaultValue: "draft",
+    },
+    sync_note: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
@@ -77,7 +91,14 @@ const PancakeCustomer = sequelize.define(
         fields: ["phone"],
       },
       {
+        unique: true,
+        fields: ["phone_normalized"],
+      },
+      {
         fields: ["pancake_customer_id"],
+      },
+      {
+        fields: ["sync_status"],
       },
     ],
   }

@@ -1,5 +1,10 @@
 const { Op } = require("sequelize");
-const { sequelize, User, Role, Profile, WholesaleApplication, WholesaleReviewHistory, Order, OtpVerification, DiscountUsage, Cart, CartItem, OrderItem, Address, Wishlist } = require("../models");
+const { sequelize, User, Role, Permission, UserPermission, Profile, WholesaleApplication, WholesaleReviewHistory, Order, OtpVerification, DiscountUsage, Cart, CartItem, OrderItem, Address, Wishlist } = require("../models");
+
+const permissionInclude = {
+  model: Permission,
+  through: { attributes: [] },
+};
 
 const findRoleByName = async (name) => {
   return Role.findOne({ where: { name } });
@@ -47,7 +52,7 @@ const findById = async (id) => {
 };
 
 const findByIdWithRole = async (id) => {
-  return User.findByPk(id, { include: [{ model: Role }, { model: Profile }] });
+  return User.findByPk(id, { include: [{ model: Role }, permissionInclude, { model: Profile }] });
 };
 
 const create = async (payload) => {
@@ -58,6 +63,7 @@ const create = async (payload) => {
       role_id: payload.role_id,
       wholesale_approved: payload.wholesale_approved,
       is_active: payload.is_active,
+      is_super_admin: payload.is_super_admin,
       Profile: {
         full_name: payload.full_name,
         phone: payload.phone || null,
@@ -69,7 +75,7 @@ const create = async (payload) => {
   );
 };
 
-const list = async ({ page = 1, limit = 20, search = "", roleName, is_active, account_status } = {}) => {
+const list = async ({ page = 1, limit = 20, search = "", roleName, excludeRoleNames, is_active, account_status } = {}) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
 
@@ -82,11 +88,19 @@ const list = async ({ page = 1, limit = 20, search = "", roleName, is_active, ac
   }
   if (is_active === 0 || is_active === 1) where.is_active = Boolean(is_active);
 
+  const roleWhere = {};
+  if (roleName) {
+    roleWhere.name = roleName;
+  } else if (Array.isArray(excludeRoleNames) && excludeRoleNames.length) {
+    roleWhere.name = { [Op.notIn]: excludeRoleNames };
+  }
+
   const include = [
     {
       model: Role,
-      ...(roleName ? { where: { name: roleName }, required: true } : {}),
+      ...(Object.keys(roleWhere).length ? { where: roleWhere, required: true } : {}),
     },
+    permissionInclude,
     { model: Profile },
   ];
 
@@ -115,6 +129,7 @@ const list = async ({ page = 1, limit = 20, search = "", roleName, is_active, ac
 
 const updateById = async (id, payload) => {
   const userFields = ["email", "password_hash", "role_id", "wholesale_approved", "is_active"];
+  userFields.push("is_super_admin");
   const mapUser = {};
   userFields.forEach(f => {
     if (payload[f] !== undefined) mapUser[f] = payload[f];
@@ -135,6 +150,62 @@ const updateById = async (id, payload) => {
   }
 
   return findByIdWithRole(id);
+};
+
+const createPermissionIfMissing = async (payload) => {
+  const existing = await Permission.findOne({ where: { code: payload.code } });
+  if (existing) {
+    await existing.update({
+      name: payload.name,
+      group: payload.group,
+      description: payload.description || null,
+    });
+    return existing;
+  }
+  return Permission.create(payload);
+};
+
+const listPermissions = async () => {
+  return Permission.findAll({ order: [["group", "ASC"], ["code", "ASC"]] });
+};
+
+const findPermissionsByCodes = async (codes) => {
+  const safeCodes = Array.isArray(codes) ? codes.filter(Boolean) : [];
+  if (!safeCodes.length) return [];
+  return Permission.findAll({ where: { code: { [Op.in]: safeCodes } } });
+};
+
+const replaceUserPermissions = async (userId, permissionIds, transaction) => {
+  await UserPermission.destroy({ where: { user_id: userId }, transaction });
+  if (!Array.isArray(permissionIds) || !permissionIds.length) return [];
+  const rows = permissionIds.map((permission_id) => ({ user_id: userId, permission_id }));
+  await UserPermission.bulkCreate(rows, { transaction });
+  return rows;
+};
+
+const listStaff = async ({ page = 1, limit = 20, search = "" } = {}) => {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const where = {};
+  if (search) {
+    where[Op.or] = [
+      { email: { [Op.like]: `%${search}%` } },
+      { "$Profile.full_name$": { [Op.like]: `%${search}%` } },
+      { "$Profile.phone$": { [Op.like]: `%${search}%` } },
+    ];
+  }
+
+  return User.findAndCountAll({
+    where,
+    include: [
+      { model: Role, where: { name: { [Op.in]: ["ADMIN", "STAFF"] } }, required: true },
+      permissionInclude,
+      { model: Profile },
+    ],
+    offset: (safePage - 1) * safeLimit,
+    limit: safeLimit,
+    order: [["id", "DESC"]],
+  }).then((result) => ({ ...result, page: safePage, limit: safeLimit }));
 };
 
 const deleteById = async (id) => {
@@ -369,6 +440,7 @@ const findLatestOtp = async (param) => {
   } else if (param && typeof param === "object") {
     if (param.email) where.email = param.email;
     if (param.phone) where.phone = param.phone;
+    if (param.purpose) where.purpose = param.purpose;
   }
 
   if (Object.keys(where).length === 0) return null;
@@ -383,6 +455,7 @@ const createOrUpdateOtp = async (payload) => {
   const where = {};
   let email = null;
   let phone = null;
+  const purpose = payload?.purpose || "general";
 
   if (payload && typeof payload === "object") {
     email = payload.email || null;
@@ -391,6 +464,7 @@ const createOrUpdateOtp = async (payload) => {
 
   if (email) where.email = email;
   if (phone) where.phone = phone;
+  where.purpose = purpose;
 
   if (Object.keys(where).length === 0) {
     throw new Error("Email or Phone is required for OTP");
@@ -398,14 +472,43 @@ const createOrUpdateOtp = async (payload) => {
 
   const existing = await OtpVerification.findOne({ where });
   if (existing) {
-    return existing.update({ otp_code: payload.otp_code, expires_at: payload.expires_at, is_verified: false });
+    return existing.update({
+      otp_code: payload.otp_code,
+      expires_at: payload.expires_at,
+      is_verified: false,
+      request_count: payload.request_count !== undefined ? payload.request_count : existing.request_count,
+      window_started_at: payload.window_started_at !== undefined ? payload.window_started_at : existing.window_started_at,
+      last_sent_at: payload.last_sent_at !== undefined ? payload.last_sent_at : existing.last_sent_at,
+      verified_at: payload.verified_at !== undefined ? payload.verified_at : null,
+      delivery_status: payload.delivery_status !== undefined ? payload.delivery_status : existing.delivery_status,
+      delivery_meta:
+        payload.delivery_meta !== undefined
+          ? JSON.stringify(payload.delivery_meta || {})
+          : existing.delivery_meta,
+    });
   }
-  return OtpVerification.create({ email, phone, otp_code: payload.otp_code, expires_at: payload.expires_at });
+  return OtpVerification.create({
+    email,
+    phone,
+    purpose,
+    otp_code: payload.otp_code,
+    expires_at: payload.expires_at,
+    request_count: payload.request_count !== undefined ? payload.request_count : 1,
+    window_started_at: payload.window_started_at || new Date(),
+    last_sent_at: payload.last_sent_at || new Date(),
+    verified_at: payload.verified_at || null,
+    delivery_status: payload.delivery_status || null,
+    delivery_meta: JSON.stringify(payload.delivery_meta || {}),
+  });
 };
 
 module.exports = {
   findRoleByName,
   createRoleIfMissing,
+  createPermissionIfMissing,
+  listPermissions,
+  findPermissionsByCodes,
+  replaceUserPermissions,
   findByEmail,
   findByPhone,
   findByPhoneVariants,
@@ -413,6 +516,7 @@ module.exports = {
   findByIdWithRole,
   create,
   list,
+  listStaff,
   updateById,
   deleteById,
   createWholesaleApplication,

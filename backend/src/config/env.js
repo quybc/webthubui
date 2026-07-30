@@ -32,7 +32,7 @@ const env = {
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   admin: {
     email: process.env.ADMIN_EMAIL || "admin@shopthubui.local",
-    password: process.env.ADMIN_PASSWORD || "Admin@123",
+    password: process.env.ADMIN_PASSWORD || "",
     fullName: process.env.ADMIN_FULL_NAME || "Admin",
   },
   smtp: {

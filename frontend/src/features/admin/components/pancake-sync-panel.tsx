@@ -40,9 +40,13 @@ import {
   previewPancakeCustomers,
   syncSelectedPancakeCustomers,
   syncPancakeCustomers,
+  listCustomerMasters,
+  inviteCustomerMasterActivation,
+  CustomerMasterItem,
   PancakeConfigData,
   PancakePreviewCustomer
 } from "../api/admin.api";
+import PancakeProductSyncPanel from "./pancake-product-sync-panel";
 
 type SortKey = "order_count" | "purchased_amount" | "last_order_at" | "inserted_at";
 type SortOrder = "asc" | "desc";
@@ -74,18 +78,20 @@ export default function PancakeSyncPanel() {
   
   // Duplicate filter states
   const [statusFilter, setStatusFilter] = useState<"all" | "new" | "existing" | "duplicate_list">("all");
+  const [approvalFilter, setApprovalFilter] = useState<"all" | "draft" | "approved" | "invalid_phone" | "duplicate_candidate">("all");
   
   // Nguồn dữ liệu (Source: api / db)
-  const [source, setSource] = useState<"api" | "db">("api");
+  const [source, setSource] = useState<"api" | "db" | "master">("api");
   
   // Lọc hoạt động/ngừng hoạt động
   const [isActiveFilter, setIsActiveFilter] = useState<string>("true");
+  const [activationFilter, setActivationFilter] = useState<"all" | "synced_only" | "invited" | "activated">("all");
   
   // Trạng thái đồng bộ nền
   const [backgroundSyncTaskId, setBackgroundSyncTaskId] = useState<string | null>(null);
   const [backgroundSyncStatus, setBackgroundSyncStatus] = useState<any | null>(null);
   const [backgroundSyncMonths, setBackgroundSyncMonths] = useState<string>("12");
-  const [activeTab, setActiveTab] = useState<"config" | "sync" | "customers">("sync");
+  const [activeTab, setActiveTab] = useState<"overview" | "config" | "sync" | "customers" | "products">("overview");
   const [isSyncConfirmOpen, setIsSyncConfirmOpen] = useState(false);
 
   // Tự động kiểm tra và khôi phục task đang chạy ngầm khi tải trang
@@ -253,9 +259,27 @@ export default function PancakeSyncPanel() {
     error: previewError, 
     refetch: refetchPreview 
   } = useQuery({
-    queryKey: ["pancake-preview", previewPage, previewLimit, previewSearch, sortKey, sortOrder, source, startDate, endDate, isActiveFilter],
-    queryFn: () => previewPancakeCustomers(previewPage, previewLimit, previewSearch, sortKey, sortOrder, source, startDate, endDate, isActiveFilter),
+    queryKey: ["pancake-preview", previewPage, previewLimit, previewSearch, sortKey, sortOrder, source, startDate, endDate, isActiveFilter, approvalFilter],
+    queryFn: () => previewPancakeCustomers(previewPage, previewLimit, previewSearch, sortKey, sortOrder, source, startDate, endDate, isActiveFilter, approvalFilter),
     enabled: previewEnabled,
+  });
+
+  const {
+    data: customerMasterData,
+    isFetching: isFetchingCustomerMasters,
+    error: customerMasterError,
+    refetch: refetchCustomerMasters,
+  } = useQuery({
+    queryKey: ["customer-masters-preview", previewPage, previewLimit, previewSearch, isActiveFilter, activationFilter],
+    queryFn: () =>
+      listCustomerMasters({
+        page: previewPage,
+        limit: previewLimit,
+        search: previewSearch,
+        is_active: isActiveFilter,
+        activation_status: activationFilter,
+      }),
+    enabled: previewEnabled && source === "master",
   });
 
   // Calculate duplicate phone number counts inside the current loaded list
@@ -316,10 +340,71 @@ export default function PancakeSyncPanel() {
     return list;
   }, [filteredCustomers, sortKey, sortOrder]);
 
+  const masterCustomers = useMemo<PancakePreviewCustomer[]>(() => {
+    const items = customerMasterData?.items || [];
+    const mapped = items.map((item: CustomerMasterItem) => ({
+      pancake_customer_id: `master:${item.id}`,
+      full_name: item.full_name || "",
+      phone: item.phone || "",
+      phone_normalized: item.phone_normalized || "",
+      email: item.email || "",
+      order_count: item.order_count || 0,
+      purchased_amount: item.purchased_amount || 0,
+      last_order_at: item.last_order_at || null,
+      inserted_at: item.imported_at || null,
+      is_existing: true,
+      is_approved: item.has_web_account,
+      sync_status: (item.has_web_account ? "merged" : "approved") as PancakePreviewCustomer["sync_status"],
+      sync_note: item.activation_status || null,
+      db_record: {
+        id: item.id,
+        pancake_customer_id: item.pancake_customer_id || `CM-${item.id}`,
+        full_name: item.full_name || "",
+        phone: item.phone || "",
+        phone_normalized: item.phone_normalized || "",
+        email: item.email || "",
+        order_count: item.order_count || 0,
+        purchased_amount: item.purchased_amount || 0,
+        last_order_at: item.last_order_at || null,
+        inserted_at: item.imported_at || null,
+        sync_at: item.last_sync_at || "",
+        is_approved: item.has_web_account,
+        sync_status: item.activation_status || "synced_only",
+        sync_note: item.activated_at || item.activation_invited_at || null,
+      },
+    }));
+
+    if (!sortKey) return mapped;
+    return [...mapped].sort((a, b) => {
+      let valA: number = 0;
+      let valB: number = 0;
+      if (sortKey === "last_order_at" || sortKey === "inserted_at") {
+        valA = a[sortKey] ? new Date(a[sortKey] as string).getTime() : 0;
+        valB = b[sortKey] ? new Date(b[sortKey] as string).getTime() : 0;
+      } else {
+        valA = Number(a[sortKey]) || 0;
+        valB = Number(b[sortKey]) || 0;
+      }
+      return sortOrder === "asc" ? valA - valB : valB - valA;
+    });
+  }, [customerMasterData, sortKey, sortOrder]);
+
+  const displayCustomers = source === "master" ? masterCustomers : sortedCustomers;
+  const isFetchingActiveSource = source === "master" ? isFetchingCustomerMasters : isFetchingPreview;
+  const hasLoadedSourceData = source === "master" ? Boolean(customerMasterData) : Boolean(previewData);
+  const activeSourceError = source === "master" ? customerMasterError : previewError;
+  const refetchActiveSource = () => {
+    if (source === "master") {
+      refetchActiveSource();
+    } else {
+      refetchPreview();
+    }
+  };
+
   // Automatically reset selected IDs on query state or filter change
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [previewPage, previewLimit, previewSearch, statusFilter, source]);
+  }, [previewPage, previewLimit, previewSearch, statusFilter, source, approvalFilter, activationFilter]);
 
   // Save Config Mutation
   const saveConfigMutation = useMutation({
@@ -419,6 +504,23 @@ export default function PancakeSyncPanel() {
     }
   });
 
+  const inviteActivationMutation = useMutation({
+    mutationFn: (ids: number[]) => inviteCustomerMasterActivation(ids),
+    onSuccess: (data) => {
+      setSyncLogs(prev => [
+        `[${new Date().toLocaleTimeString()}] Đã gửi mời kích hoạt: thành công ${data.success_count}, thất bại ${data.fail_count}`,
+        ...prev,
+      ]);
+      alert(`Đã xử lý lời mời kích hoạt. Thành công: ${data.success_count}, thất bại: ${data.fail_count}`);
+      refetchCustomerMasters();
+      setSelectedIds(new Set());
+    },
+    onError: (error: any) => {
+      setSyncLogs(prev => [`[${new Date().toLocaleTimeString()}] Gửi mời kích hoạt thất bại: ${error?.message || error}`, ...prev]);
+      alert(`Gửi mời kích hoạt thất bại: ${error?.message || error}`);
+    },
+  });
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!shopId.trim() || !apiKey.trim() || !apiUrl.trim()) {
@@ -469,12 +571,13 @@ export default function PancakeSyncPanel() {
   };
 
   const toggleSelectAll = () => {
-    if (sortedCustomers.length === 0) return;
+    if (displayCustomers.length === 0) return;
     
-    // In DB mode, select all should only apply to unapproved/draft customers
-    const selectableCustomers = source === "db" 
-      ? sortedCustomers.filter(c => !c.is_approved) 
-      : sortedCustomers;
+    const selectableCustomers = source === "db"
+      ? displayCustomers.filter(c => !c.is_approved && c.sync_status !== "invalid_phone" && c.sync_status !== "duplicate_candidate")
+      : source === "master"
+        ? displayCustomers.filter(c => c.db_record?.sync_status !== "activated" && !c.is_approved)
+        : displayCustomers;
       
     if (selectableCustomers.length === 0) return;
 
@@ -496,7 +599,7 @@ export default function PancakeSyncPanel() {
   // Select only new customers
   const selectOnlyNew = () => {
     const next = new Set(selectedIds);
-    sortedCustomers.forEach(c => {
+    displayCustomers.forEach(c => {
       const p = c.phone?.trim();
       const isDupInList = p ? (phoneCounts.get(p) || 0) > 1 : false;
       if (!c.is_existing && !isDupInList) {
@@ -510,7 +613,7 @@ export default function PancakeSyncPanel() {
   const deselectDuplicates = () => {
     setSelectedIds(prev => {
       const next = new Set(prev);
-      sortedCustomers.forEach(c => {
+      displayCustomers.forEach(c => {
         const p = c.phone?.trim();
         const isDupInList = p ? (phoneCounts.get(p) || 0) > 1 : false;
         if (isDupInList || c.is_existing) {
@@ -522,13 +625,15 @@ export default function PancakeSyncPanel() {
   };
 
   const handleLoadPreview = () => {
-    if (!currentConfig || !currentConfig.shop_id || !currentConfig.api_key) {
+    if (source === "api" && (!currentConfig || !currentConfig.shop_id || !currentConfig.api_key)) {
       alert("Vui lòng cấu hình và lưu thông tin trước khi xem trước danh sách!");
       return;
     }
     setPreviewEnabled(true);
     setPreviewPage(1);
-    setTimeout(() => refetchPreview(), 50);
+    setTimeout(() => {
+      refetchActiveSource();
+    }, 50);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -552,6 +657,19 @@ export default function PancakeSyncPanel() {
 
     if (window.confirm(`Bạn có chắc chắn muốn phê duyệt và đồng bộ ${selectedList.length} khách hàng đã chọn?`)) {
       syncSelectedMutation.mutate(selectedList);
+    }
+  };
+
+  const handleInviteActivation = () => {
+    const ids = Array.from(selectedIds)
+      .map((value) => Number(String(value).replace("master:", "")))
+      .filter(Boolean);
+    if (!ids.length) {
+      alert("Vui lòng chọn ít nhất một khách hàng để gửi lời mời kích hoạt!");
+      return;
+    }
+    if (window.confirm(`Gửi OTP kích hoạt qua Zalo cho ${ids.length} khách hàng đã chọn?`)) {
+      inviteActivationMutation.mutate(ids);
     }
   };
 
@@ -695,7 +813,19 @@ export default function PancakeSyncPanel() {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-1 mb-6">
+      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-1 mb-6 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setActiveTab("overview")}
+          className={`flex items-center gap-2 px-5 py-3 text-sm font-bold border-b-2 transition-all ${
+            activeTab === "overview"
+              ? "border-[#1f6a52] text-[#1f6a52] dark:border-emerald-400 dark:text-emerald-400"
+              : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          <Activity className="h-4 w-4" />
+          Tổng quan
+        </button>
         <button
           type="button"
           onClick={() => setActiveTab("sync")}
@@ -727,6 +857,19 @@ export default function PancakeSyncPanel() {
 
         <button
           type="button"
+          onClick={() => setActiveTab("products")}
+          className={`flex items-center gap-2 px-5 py-3 text-sm font-bold border-b-2 transition-all ${
+            activeTab === "products"
+              ? "border-[#1f6a52] text-[#1f6a52] dark:border-emerald-400 dark:text-emerald-400"
+              : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          <ShoppingBag className="h-4 w-4" />
+          Sản phẩm
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab("config")}
           className={`flex items-center gap-2 px-5 py-3 text-sm font-bold border-b-2 transition-all ${
             activeTab === "config"
@@ -740,6 +883,39 @@ export default function PancakeSyncPanel() {
       </div>
 
       {/* Tab Content: Cấu hình */}
+      {activeTab === "overview" && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("sync")}
+            className="rounded-lg border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-[#1f6a52] hover:bg-emerald-50/30"
+          >
+            <div className="flex items-center gap-3">
+              <Users className="h-6 w-6 text-[#1f6a52]" />
+              <div>
+                <h2 className="text-lg font-black text-[#1f3f38]">Đồng bộ khách hàng</h2>
+                <p className="mt-1 text-sm text-slate-500">Import khách hàng, chi tiêu, đơn hàng và trạng thái kích hoạt.</p>
+              </div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("products")}
+            className="rounded-lg border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-[#1f6a52] hover:bg-emerald-50/30"
+          >
+            <div className="flex items-center gap-3">
+              <ShoppingBag className="h-6 w-6 text-[#1f6a52]" />
+              <div>
+                <h2 className="text-lg font-black text-[#1f3f38]">Đồng bộ sản phẩm</h2>
+                <p className="mt-1 text-sm text-slate-500">Kéo sản phẩm Pancake vào staging, map danh mục và duyệt xuất bản.</p>
+              </div>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {activeTab === "products" && <PancakeProductSyncPanel />}
+
       {activeTab === "config" && (
         <div className="max-w-4xl mx-auto space-y-6">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -1225,7 +1401,7 @@ export default function PancakeSyncPanel() {
             </div>
 
             {/* Lọc trạng thái hoạt động (Chỉ áp dụng khi source là DB) */}
-            {source === "db" && (
+            {(source === "db" || source === "master") && (
               <div className="flex items-center gap-1.5">
                 <Filter size={14} className="text-slate-500" />
                 <select
@@ -1257,19 +1433,39 @@ export default function PancakeSyncPanel() {
               >
                 <option value="api">Nguồn: Pancake API Live</option>
                 <option value="db">Nguồn: Cơ sở dữ liệu đã đồng bộ</option>
+                <option value="master">Nguồn: Tệp kích hoạt / customer master</option>
               </select>
             </div>
+
+            {source === "master" && (
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck size={14} className="text-slate-500" />
+                <select
+                  value={activationFilter}
+                  onChange={(e) => {
+                    setActivationFilter(e.target.value as any);
+                    setPreviewPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-[#1f6a52] focus:outline-none dark:border-slate-800 dark:bg-slate-950"
+                >
+                  <option value="all">Kích hoạt: tất cả</option>
+                  <option value="synced_only">Chưa mời kích hoạt</option>
+                  <option value="invited">Đã mời kích hoạt</option>
+                  <option value="activated">Đã kích hoạt</option>
+                </select>
+              </div>
+            )}
 
             {/* Status duplicate filter selector */}
             <div className="flex items-center gap-1.5">
               <Filter size={14} className="text-slate-500" />
               <select
                 value={statusFilter}
-                disabled={source === "db"}
+                disabled={source === "db" || source === "master"}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-[#1f6a52] focus:outline-none dark:border-slate-800 dark:bg-slate-950 disabled:opacity-50"
               >
-                {source === "db" ? (
+                {source === "db" || source === "master" ? (
                   <option value="all">Bộ lọc trạng thái (Không áp dụng ở DB)</option>
                 ) : (
                   <>
@@ -1282,13 +1478,29 @@ export default function PancakeSyncPanel() {
               </select>
             </div>
 
+            <div className="flex items-center gap-1.5">
+              <ShieldCheck size={14} className="text-slate-500" />
+              <select
+                value={approvalFilter}
+                onChange={(e) => setApprovalFilter(e.target.value as any)}
+                disabled={source === "master"}
+                className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-[#1f6a52] focus:outline-none dark:border-slate-800 dark:bg-slate-950"
+              >
+                <option value="all">Trạng thái import: tất cả</option>
+                <option value="draft">Nháp / staged</option>
+                <option value="approved">Đã duyệt / merged</option>
+                <option value="invalid_phone">SĐT không hợp lệ</option>
+                <option value="duplicate_candidate">Nghi trùng SĐT</option>
+              </select>
+            </div>
+
             <button
               type="button"
-              disabled={isFetchingPreview}
+              disabled={isFetchingActiveSource}
               onClick={handleLoadPreview}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#1f3f38] font-bold px-3.5 py-1.5 text-xs transition-colors dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200"
             >
-              {isFetchingPreview ? (
+              {isFetchingActiveSource ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#1f6a52]" />
               ) : (
                 <RefreshCw className="h-3.5 w-3.5 text-[#1f6a52]" />
@@ -1299,7 +1511,7 @@ export default function PancakeSyncPanel() {
             {source === "api" && (
               <button
                 type="button"
-                disabled={!startDate || !endDate || isFetchingPreview}
+                disabled={!startDate || !endDate || isFetchingActiveSource}
                 onClick={() => setIsSyncConfirmOpen(true)}
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-750 hover:bg-emerald-800 text-white font-bold px-3.5 py-1.5 text-xs transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 title={(!startDate || !endDate) ? "Vui lòng chọn khoảng ngày tạo để đồng bộ" : "Đồng bộ những khách hàng trong khoảng ngày này"}
@@ -1318,15 +1530,15 @@ export default function PancakeSyncPanel() {
             <div>
               <p className="font-semibold">⚠️ Chú ý giới hạn Xem trước (Live API):</p>
               <p className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                Do API công khai của Pancake POS không hỗ trợ lọc ngày từ server, chế độ <strong>Xem trực tiếp (Live API)</strong> chỉ tải trước 5 trang đầu để đảm bảo tốc độ phản hồi nhanh.
-                Để xem đầy đủ và phân trang chính xác toàn bộ danh sách khách hàng (ví dụ: 636 trang), vui lòng bấm nút <strong>Đồng bộ khách hàng</strong> ở góc phải để lưu vào cơ sở dữ liệu, sau đó chuyển sang chế độ <strong>"Nguồn: Cơ sở dữ liệu đã đồng bộ"</strong>.
+                Chế độ <strong>Xem trực tiếp (Live API)</strong> giờ chỉ dùng để kiểm tra nhanh dữ liệu ở trang hiện tại trước khi import. 
+                Để xem đầy đủ và phân trang chính xác toàn bộ tệp lớn, vui lòng bấm nút <strong>Đồng bộ khách hàng</strong> để đưa vào staging, sau đó chuyển sang chế độ <strong>"Nguồn: Cơ sở dữ liệu đã đồng bộ"</strong>.
               </p>
             </div>
           </div>
         )}
 
         {/* Display instructions if not loaded yet */}
-        {!previewEnabled && !previewData && (
+        {!previewEnabled && !hasLoadedSourceData && (
           <div className="text-center py-12 text-slate-400 bg-slate-50/50 dark:bg-slate-950/20 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
             <Users className="h-10 w-10 mx-auto text-slate-300 dark:text-slate-800 mb-2" />
             <p className="text-sm font-semibold">Chưa tải danh sách xem trước</p>
@@ -1337,13 +1549,13 @@ export default function PancakeSyncPanel() {
         )}
 
         {/* Error message */}
-        {previewError && (
+        {activeSourceError && (
           <div className="rounded-xl border border-rose-100 bg-rose-50 p-4 text-rose-800 dark:border-rose-900/30 dark:bg-rose-950/20 dark:text-rose-400 flex items-start gap-2 mb-4">
             <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
             <div>
               <h4 className="text-sm font-bold">Lỗi tải danh sách xem trước</h4>
               <p className="text-xs mt-1">
-                {(previewError as any)?.message || "Đã xảy ra lỗi kết nối. Hãy kiểm tra lại API Key và Shop ID."}
+                {(activeSourceError as any)?.message || "Đã xảy ra lỗi tải dữ liệu."}
               </p>
               <p className="text-[10px] text-rose-700/80 dark:text-rose-400/80 mt-1 italic font-semibold">
                 * Gợi ý: Nếu bạn vừa đổi API Key/Shop ID, hãy nhấn nút "Lưu cấu hình" trước rồi mới nhấn "Xem trước".
@@ -1353,15 +1565,44 @@ export default function PancakeSyncPanel() {
         )}
 
         {/* Table & Pagination Controls */}
-        {previewEnabled && previewData && (
+        {previewEnabled && hasLoadedSourceData && (
           <div className="space-y-4">
+            {source !== "master" && (
+            <div className="grid gap-3 md:grid-cols-5">
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs">
+                <div className="text-slate-500">SĐT hợp lệ</div>
+                <div className="mt-1 text-lg font-bold text-emerald-700">{previewData?.valid_phone_count || 0}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs">
+                <div className="text-slate-500">SĐT lỗi</div>
+                <div className="mt-1 text-lg font-bold text-rose-700">{previewData?.invalid_phone_count || 0}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs">
+                <div className="text-slate-500">Nghi trùng</div>
+                <div className="mt-1 text-lg font-bold text-amber-700">{previewData?.duplicate_phone_count || 0}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs">
+                <div className="text-slate-500">Nháp / staged</div>
+                <div className="mt-1 text-lg font-bold text-slate-800">{previewData?.staged_count || 0}</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs">
+                <div className="text-slate-500">Approved / merged</div>
+                <div className="mt-1 text-lg font-bold text-[#1f6a52]">{(previewData?.approved_count || 0) + (previewData?.merged_count || 0)}</div>
+              </div>
+            </div>
+            )}
+
             {/* Info notice about current Mode */}
             <div className="text-[11px] px-3.5 py-2 rounded-lg border bg-slate-50/50 text-slate-600 dark:bg-slate-950/20 dark:border-slate-800 flex items-center gap-2">
               <AlertCircle size={14} className="text-[#1f6a52] shrink-0" />
               <span>
                 {source === "api" ? (
                   <>
-                    Đang hiển thị dữ liệu trực tiếp từ <strong>Pancake API Live</strong>. Sắp xếp/Lọc được áp dụng trên phạm vi tối đa 5.000 khách hàng gần nhất. Để sắp xếp toàn cục 136k khách hàng, hãy chuyển sang chế độ <strong>Nguồn: Cơ sở dữ liệu đã đồng bộ</strong>.
+                    Đang hiển thị dữ liệu trực tiếp từ <strong>Pancake API Live</strong> ở phạm vi <strong>trang hiện tại</strong> để kiểm tra nhanh dữ liệu đầu vào trước khi import lớn. Để rà soát đầy đủ 134k khách, hãy đồng bộ vào staging rồi chuyển sang <strong>Nguồn: Cơ sở dữ liệu đã đồng bộ</strong>.
+                  </>
+                ) : source === "master" ? (
+                  <>
+                    Đang hiển thị dữ liệu từ <strong>customer master</strong> để vận hành lời mời kích hoạt tài khoản. Đây là tệp khách đã hợp nhất phục vụ Zalo, campaign và kích hoạt web account.
                   </>
                 ) : (
                   <>
@@ -1375,12 +1616,12 @@ export default function PancakeSyncPanel() {
             <div className="flex flex-col md:flex-row items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Đang hiển thị: <span className="text-[#1f6a52] font-bold">{sortedCustomers.length}</span> khách hàng.
-                  Đã chọn: <span className="text-[#1f6a52] font-bold">{sortedCustomers.filter(c => selectedIds.has(c.pancake_customer_id)).length}</span> khách.
+                  Đang hiển thị: <span className="text-[#1f6a52] font-bold">{displayCustomers.length}</span> khách hàng.
+                  Đã chọn: <span className="text-[#1f6a52] font-bold">{displayCustomers.filter(c => selectedIds.has(c.pancake_customer_id)).length}</span> khách.
                 </span>
                 
                 {/* Bulk selection actions */}
-                {source !== "db" && (
+                {source === "api" && (
                   <div className="flex gap-1.5 ml-2">
                     <button
                       type="button"
@@ -1402,11 +1643,26 @@ export default function PancakeSyncPanel() {
               
               <button
                 type="button"
-                disabled={selectedIds.size === 0 || syncSelectedMutation.isPending}
-                onClick={handleSyncSelected}
+                disabled={
+                  selectedIds.size === 0 ||
+                  (source === "master" ? inviteActivationMutation.isPending : syncSelectedMutation.isPending)
+                }
+                onClick={source === "master" ? handleInviteActivation : handleSyncSelected}
                 className="inline-flex items-center gap-2 rounded-lg bg-[#1f6a52] hover:bg-[#185340] text-white font-bold px-4 py-2 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm shrink-0"
               >
-                {syncSelectedMutation.isPending ? (
+                {source === "master" ? (
+                  inviteActivationMutation.isPending ? (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      Đang gửi lời mời...
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Mời kích hoạt khách đã chọn
+                    </>
+                  )
+                ) : syncSelectedMutation.isPending ? (
                   <>
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                     Đang đồng bộ...
@@ -1429,7 +1685,11 @@ export default function PancakeSyncPanel() {
                       <input
                         type="checkbox"
                         checked={(() => {
-                          const selectable = source === "db" ? sortedCustomers.filter(c => !c.is_approved) : sortedCustomers;
+                          const selectable = source === "db"
+                            ? displayCustomers.filter(c => !c.is_approved && c.sync_status !== "invalid_phone" && c.sync_status !== "duplicate_candidate")
+                            : source === "master"
+                              ? displayCustomers.filter(c => c.db_record?.sync_status !== "activated" && !c.is_approved)
+                              : displayCustomers;
                           return selectable.length > 0 && selectable.every(c => selectedIds.has(c.pancake_customer_id));
                         })()}
                         onChange={toggleSelectAll}
@@ -1503,16 +1763,17 @@ export default function PancakeSyncPanel() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                  {sortedCustomers.length === 0 ? (
+                  {displayCustomers.length === 0 ? (
                     <tr>
                       <td colSpan={10} className="px-4 py-8 text-center text-slate-400 italic">
                         Không tìm thấy khách hàng nào khớp với bộ lọc hiện tại.
                       </td>
                     </tr>
                   ) : (
-                    sortedCustomers.map((customer) => {
+                    displayCustomers.map((customer) => {
                       const isSelected = selectedIds.has(customer.pancake_customer_id);
                       const isDupInList = customer.phone ? (phoneCounts.get(customer.phone?.trim()) || 0) > 1 : false;
+                      const syncStatus = customer.sync_status || (customer.is_approved ? "merged" : "draft");
                       
                       return (
                         <tr 
@@ -1522,10 +1783,18 @@ export default function PancakeSyncPanel() {
                           }`}
                         >
                           <td className="px-3 py-3.5">
-                            {customer.is_approved ? (
+                            {source === "master" ? (
                               <input
                                 type="checkbox"
-                                checked={true}
+                                checked={isSelected || customer.db_record?.sync_status === "activated"}
+                                disabled={customer.db_record?.sync_status === "activated"}
+                                onChange={() => toggleRow(customer.pancake_customer_id)}
+                                className="rounded border-slate-300 text-[#1f6a52] focus:ring-[#1f6a52] h-4 w-4 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                              />
+                            ) : customer.is_approved || syncStatus === "merged" || syncStatus === "invalid_phone" || syncStatus === "duplicate_candidate" ? (
+                              <input
+                                type="checkbox"
+                                checked={customer.is_approved || syncStatus === "merged"}
                                 disabled={true}
                                 className="rounded border-slate-200 text-slate-300 h-4 w-4 cursor-not-allowed opacity-40"
                               />
@@ -1539,7 +1808,7 @@ export default function PancakeSyncPanel() {
                             )}
                           </td>
                           <td className="px-3 py-3.5 font-mono text-slate-500">
-                            {customer.pancake_customer_id}
+                            {source === "master" ? (customer.db_record?.pancake_customer_id || customer.pancake_customer_id) : customer.pancake_customer_id}
                           </td>
                           <td className="px-3 py-3.5 font-semibold text-slate-800 dark:text-slate-200">
                             {customer.full_name || <span className="text-slate-400 italic">Không tên</span>}
@@ -1567,7 +1836,34 @@ export default function PancakeSyncPanel() {
 
                           <td className="px-3 py-3.5 text-center">
                             <div className="inline-flex flex-col items-center gap-1">
-                              {customer.is_approved ? (
+                              {source === "master" ? (
+                                customer.db_record?.sync_status === "activated" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                                    <ShieldCheck size={10} />
+                                    Đã kích hoạt
+                                  </span>
+                                ) : customer.db_record?.sync_status === "invited" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-700 border border-blue-200">
+                                    <UserPlus size={10} />
+                                    Đã mời kích hoạt
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                    <FileText size={10} />
+                                    Chưa mời kích hoạt
+                                  </span>
+                                )
+                              ) : syncStatus === "invalid_phone" ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-[10px] font-bold text-rose-700 border border-rose-200">
+                                  <AlertCircle size={10} />
+                                  SĐT không hợp lệ
+                                </span>
+                              ) : syncStatus === "duplicate_candidate" ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                  <AlertCircle size={10} />
+                                  Nghi trùng SĐT
+                                </span>
+                              ) : customer.is_approved ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/30">
                                   <ShieldCheck size={10} />
                                   Đã đồng bộ
@@ -1577,7 +1873,7 @@ export default function PancakeSyncPanel() {
                                   {source === "db" ? (
                                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/30">
                                       <FileText size={10} />
-                                      Khách nháp (Chưa đồng bộ)
+                                      Khách nháp (staged)
                                     </span>
                                   ) : (
                                     <>
@@ -1625,7 +1921,7 @@ export default function PancakeSyncPanel() {
             {/* Pagination controls */}
             <div className="flex items-center justify-between pt-2">
               <div className="text-xs text-slate-500">
-                Hiển thị trang <span className="font-bold">{previewPage}</span> / <span className="font-bold">{previewData?.total_pages || 1}</span> (Tổng số: <span className="font-bold text-[#1f6a52] dark:text-emerald-400">{previewData?.total || 0}</span> khách hàng)
+                Hiển thị trang <span className="font-bold">{previewPage}</span> / <span className="font-bold">{source === "master" ? (customerMasterData?.pagination?.totalPages || 1) : (previewData?.total_pages || 1)}</span> (Tổng số: <span className="font-bold text-[#1f6a52] dark:text-emerald-400">{source === "master" ? (customerMasterData?.pagination?.total || 0) : (previewData?.total || 0)}</span> khách hàng)
               </div>
 
               <div className="flex items-center gap-2">
@@ -1633,11 +1929,11 @@ export default function PancakeSyncPanel() {
                 <div className="flex gap-1">
                   <button
                     type="button"
-                    disabled={previewPage === 1 || isFetchingPreview}
+                    disabled={previewPage === 1 || isFetchingActiveSource}
                     onClick={() => {
                       setPreviewPage(prev => Math.max(1, prev - 1));
                       if (previewEnabled) {
-                        setTimeout(() => refetchPreview(), 50);
+                        setTimeout(() => refetchActiveSource(), 50);
                       }
                     }}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
@@ -1646,7 +1942,9 @@ export default function PancakeSyncPanel() {
                   </button>
 
                   {(() => {
-                    const totalPages = previewData?.total_pages || null;
+                    const totalPages = source === "master"
+                      ? (customerMasterData?.pagination?.totalPages || null)
+                      : (previewData?.total_pages || null);
 
                     if (totalPages && totalPages > 1) {
                       const pages: (number | string)[] = [];
@@ -1705,12 +2003,12 @@ export default function PancakeSyncPanel() {
                           <button
                             key={pageNum}
                             type="button"
-                            disabled={isFetchingPreview}
+                            disabled={isFetchingActiveSource}
                             onClick={() => {
                               if (pageNum !== previewPage) {
                                 setPreviewPage(pageNum);
                                 if (previewEnabled) {
-                                  setTimeout(() => refetchPreview(), 50);
+                                  setTimeout(() => refetchActiveSource(), 50);
                                 }
                               }
                             }}
@@ -1729,7 +2027,7 @@ export default function PancakeSyncPanel() {
                     // Fallback to basic rendering if totalPages is null
                     const pages = [];
                     const startPage = Math.max(1, previewPage - 1);
-                    const endPage = previewPage + (previewData?.has_more ? 1 : 0);
+                    const endPage = previewPage + ((source === "master" ? (previewPage < (customerMasterData?.pagination?.totalPages || 1)) : previewData?.has_more) ? 1 : 0);
                     for (let i = startPage; i <= endPage; i++) {
                       pages.push(i);
                     }
@@ -1739,12 +2037,12 @@ export default function PancakeSyncPanel() {
                       <button
                         key={p}
                         type="button"
-                        disabled={isFetchingPreview}
+                        disabled={isFetchingActiveSource}
                         onClick={() => {
                           if (p !== previewPage) {
                             setPreviewPage(p);
                             if (previewEnabled) {
-                              setTimeout(() => refetchPreview(), 50);
+                              setTimeout(() => refetchActiveSource(), 50);
                             }
                           }
                         }}
@@ -1761,11 +2059,11 @@ export default function PancakeSyncPanel() {
 
                   <button
                     type="button"
-                    disabled={!previewData?.has_more || isFetchingPreview}
+                    disabled={!(source === "master" ? previewPage < (customerMasterData?.pagination?.totalPages || 1) : previewData?.has_more) || isFetchingActiveSource}
                     onClick={() => {
                       setPreviewPage(prev => prev + 1);
                       if (previewEnabled) {
-                        setTimeout(() => refetchPreview(), 50);
+                        setTimeout(() => refetchActiveSource(), 50);
                       }
                     }}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"

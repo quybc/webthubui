@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getAuthRole, getAuthToken } from "@/lib/auth";
+import { getAuthPermissions, getAuthToken, getIsSuperAdmin } from "@/lib/auth";
+import { ADMIN_PERMISSIONS } from "../admin-permissions";
 
 export default function AdminGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -10,8 +11,9 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     const token = getAuthToken();
-    const role = getAuthRole();
-    if (!token || role !== "admin") {
+    const permissions = getAuthPermissions();
+    const isSuperAdmin = getIsSuperAdmin();
+    if (!token || (!isSuperAdmin && !permissions.includes(ADMIN_PERMISSIONS.ADMIN_ACCESS))) {
       router.replace("/login");
       return;
     }

@@ -10,6 +10,7 @@ import {
   testEmailSettings,
   testZaloSettings,
   getZaloTemplates,
+  type ApprovedZaloTemplate,
   listCustomerMasters,
   previewZaloRecipients,
   listZaloTemplateBindings,
@@ -17,7 +18,16 @@ import {
   deleteZaloTemplateBinding,
   previewZaloBindingPayload,
   sendZaloCampaign,
+  testZaloTemplate,
+  testZaloTrigger,
+  getZaloActivity,
   updateCustomerMaster,
+  getZaloSetupOverview,
+  updateZaloSecrets,
+  applyZaloStandardSetup,
+  type ZaloSetupOverview,
+  getZaloStats,
+  getZaloLogs,
 } from "../api/admin.api";
 import {
   Save,
@@ -36,9 +46,11 @@ import {
   Settings2,
   FileStack,
   SendHorizonal,
+  Truck,
 } from "lucide-react";
 
 type ZaloStepKey = "connection" | "template" | "campaign";
+type ZaloCenterMode = "dev" | "admin";
 
 type ZaloSetupStatus = {
   isConnectionReady: boolean;
@@ -107,7 +119,7 @@ function ZaloStepCard({
   );
 }
 
-export default function SystemSettingManager({ activeTab }: { activeTab: "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" }) {
+export default function SystemSettingManager({ activeTab }: { activeTab: "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "shipping" | "about" | "banners" | "pancake" }) {
   const qc = useQueryClient();
   const [enabled, setEnabled] = useState(false);
   const [content, setContent] = useState("");
@@ -139,6 +151,20 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
   const [footerCopyright, setFooterCopyright] = useState("© {year} SHOP THU BÙI. All rights reserved.");
   const [faviconUrl, setFaviconUrl] = useState("");
   const [uploadingFavicon, setUploadingFavicon] = useState(false);
+  const [aboutTitle, setAboutTitle] = useState("Về SHOP THU BÙI");
+  const [aboutSubtitle, setAboutSubtitle] = useState("Chăm sóc sắc đẹp tinh gọn, an tâm và đúng nhu cầu.");
+  const [aboutContent, setAboutContent] = useState(
+    "SHOP THU BÙI tập trung vào mỹ phẩm và đồ gia dụng thiết thực, ưu tiên sản phẩm rõ nguồn gốc, dễ dùng và phù hợp với nhu cầu hằng ngày.\n\nChúng tôi theo đuổi trải nghiệm mua sắm đơn giản: tư vấn thật, giá rõ ràng và chăm sóc sau bán hàng ổn định."
+  );
+  const [aboutImageUrl, setAboutImageUrl] = useState("");
+
+  // Shipping settings
+  const [shippingRuleType, setShippingRuleType] = useState<"flat" | "tiered">("tiered");
+  const [shippingFeeFlat, setShippingFeeFlat] = useState("30000");
+  const [shippingFeeInner, setShippingFeeInner] = useState("20000");
+  const [shippingFeeOuter, setShippingFeeOuter] = useState("35000");
+  const [shippingFreeEnabled, setShippingFreeEnabled] = useState(true);
+  const [shippingFreeThreshold, setShippingFreeThreshold] = useState("500000");
 
   // SMTP Settings
   const [smtpHost, setSmtpHost] = useState("");
@@ -154,18 +180,35 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
   // Zalo Settings
   const [zaloAppId, setZaloAppId] = useState("");
   const [zaloAppSecret, setZaloAppSecret] = useState("");
-  const [zaloOaId, setZaloOaId] = useState("");
   const [zaloAccessToken, setZaloAccessToken] = useState("");
   const [zaloRefreshToken, setZaloRefreshToken] = useState("");
   const [zaloTemplateIdOtp, setZaloTemplateIdOtp] = useState("");
   const [zaloTemplateIdOrderSuccess, setZaloTemplateIdOrderSuccess] = useState("");
+  const [zaloTemplateIdDeliveryCompleted, setZaloTemplateIdDeliveryCompleted] = useState("605774");
   const [zaloNotifyOnOrderSuccess, setZaloNotifyOnOrderSuccess] = useState(true);
   const [testPhone, setTestPhone] = useState("");
   const [testingZalo, setTestingZalo] = useState(false);
-  const [testZaloResult, setTestZaloResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [testZaloResult, setTestZaloResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
+  const [zaloCenterMode, setZaloCenterMode] = useState<ZaloCenterMode>("dev");
+  const [zaloPointsDivisor, setZaloPointsDivisor] = useState("1000");
+  const [zaloDevTestPhones, setZaloDevTestPhones] = useState("");
+  const [devTemplatePhone, setDevTemplatePhone] = useState("");
+  const [devTemplateId, setDevTemplateId] = useState("605774");
+  const [devTemplatePayload, setDevTemplatePayload] = useState("{\n  \"order_code\": \"DEV-001\",\n  \"order_date\": \"14/07/2026\",\n  \"note\": \"Hang ok\",\n  \"price\": 100000,\n  \"customer_name\": \"Test\",\n  \"total_point\": 60,\n  \"customer_code\": \"DEV-CUS\",\n  \"point\": 30\n}");
+  const [testingCustomTemplate, setTestingCustomTemplate] = useState(false);
+  const [testTemplateResult, setTestTemplateResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
+  const [devTriggerPhone, setDevTriggerPhone] = useState("");
+  const [devTriggerBindingCode, setDevTriggerBindingCode] = useState("delivery_completed_points");
+  const [devTriggerContext, setDevTriggerContext] = useState("{\n  \"customer_name\": \"Test\",\n  \"customer_code\": \"DEV-CUS\",\n  \"order_code\": \"DEV-001\",\n  \"order_date\": \"14/07/2026\",\n  \"price\": 100000,\n  \"point\": 30,\n  \"total_point\": 60,\n  \"note\": \"Hang ok\"\n}");
+  const [testingTrigger, setTestingTrigger] = useState(false);
+  const [testTriggerResult, setTestTriggerResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
 
   // Zalo Development Mode state
   const [zaloModeDevelopment, setZaloModeDevelopment] = useState(true);
+  const [savingZaloSecrets, setSavingZaloSecrets] = useState(false);
+  const [zaloSecretSaveMessage, setZaloSecretSaveMessage] = useState<string | null>(null);
+  const [applyingZaloSetup, setApplyingZaloSetup] = useState(false);
+  const [zaloSetupMessage, setZaloSetupMessage] = useState<string | null>(null);
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerSource, setCustomerSource] = useState("all");
@@ -214,7 +257,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
     queryFn: getSystemSettings,
   });
 
-  const { data: zaloTemplates, isLoading: isLoadingTemplates, refetch: refetchTemplates } = useQuery({
+  const { data: zaloTemplates, isLoading: isLoadingTemplates, error: zaloTemplatesError, refetch: refetchTemplates } = useQuery({
     queryKey: ["admin-zalo-templates"],
     queryFn: getZaloTemplates,
     enabled: activeTab === "zalo" && (!!zaloAccessToken || !!zaloRefreshToken),
@@ -252,6 +295,30 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
     enabled: activeTab === "zalo",
   });
 
+  const { data: zaloActivity, refetch: refetchZaloActivity } = useQuery({
+    queryKey: ["admin-zalo-activity"],
+    queryFn: () => getZaloActivity(12),
+    enabled: activeTab === "zalo",
+  });
+
+  const { data: zaloOverview, refetch: refetchZaloOverview } = useQuery({
+    queryKey: ["admin-zalo-setup-overview"],
+    queryFn: getZaloSetupOverview,
+    enabled: activeTab === "zalo",
+  });
+
+  const { data: zaloStats } = useQuery({
+    queryKey: ["admin-zalo-stats"],
+    queryFn: () => getZaloStats(),
+    enabled: activeTab === "zalo",
+  });
+
+  const { data: zaloLogs } = useQuery({
+    queryKey: ["admin-zalo-logs"],
+    queryFn: () => getZaloLogs({ limit: 20 }),
+    enabled: activeTab === "zalo",
+  });
+
   useEffect(() => {
     if (settings) {
       setEnabled(settings.NOTIFICATION_ENABLED === "true");
@@ -278,25 +345,34 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
       if (settings.SOCIAL_ZL_LINK !== undefined) setSocialZlLink(settings.SOCIAL_ZL_LINK);
       if (settings.FOOTER_COPYRIGHT !== undefined) setFooterCopyright(settings.FOOTER_COPYRIGHT);
       if (settings.FAVICON_URL !== undefined) setFaviconUrl(settings.FAVICON_URL);
+      if (settings.ABOUT_PAGE_TITLE !== undefined) setAboutTitle(settings.ABOUT_PAGE_TITLE);
+      if (settings.ABOUT_PAGE_SUBTITLE !== undefined) setAboutSubtitle(settings.ABOUT_PAGE_SUBTITLE);
+      if (settings.ABOUT_PAGE_CONTENT !== undefined) setAboutContent(settings.ABOUT_PAGE_CONTENT);
+      if (settings.ABOUT_PAGE_IMAGE_URL !== undefined) setAboutImageUrl(settings.ABOUT_PAGE_IMAGE_URL);
+
+      // Shipping configs
+      if (settings.shipping_rule_type !== undefined) setShippingRuleType(settings.shipping_rule_type as any || "tiered");
+      if (settings.shipping_fee_flat !== undefined) setShippingFeeFlat(settings.shipping_fee_flat || "30000");
+      if (settings.shipping_fee_inner !== undefined) setShippingFeeInner(settings.shipping_fee_inner || "20000");
+      if (settings.shipping_fee_outer !== undefined) setShippingFeeOuter(settings.shipping_fee_outer || "35000");
+      if (settings.shipping_free_enabled !== undefined) setShippingFreeEnabled(settings.shipping_free_enabled === "true");
+      if (settings.shipping_free_threshold !== undefined) setShippingFreeThreshold(settings.shipping_free_threshold || "500000");
 
       // SMTP configs
       if (settings.SMTP_HOST !== undefined) setSmtpHost(settings.SMTP_HOST);
       if (settings.SMTP_PORT !== undefined) setSmtpPort(settings.SMTP_PORT);
       if (settings.SMTP_USER !== undefined) setSmtpUser(settings.SMTP_USER);
-      if (settings.SMTP_PASS !== undefined) setSmtpPass(settings.SMTP_PASS);
       if (settings.SMTP_SECURE !== undefined) setSmtpSecure(settings.SMTP_SECURE === "true");
       if (settings.SMTP_FROM_EMAIL !== undefined) setSmtpFromEmail(settings.SMTP_FROM_EMAIL);
 
       // Zalo configs
       if (settings.ZALO_APP_ID !== undefined) setZaloAppId(settings.ZALO_APP_ID);
-      if (settings.ZALO_APP_SECRET !== undefined) setZaloAppSecret(settings.ZALO_APP_SECRET);
-      if (settings.ZALO_OA_ID !== undefined) setZaloOaId(settings.ZALO_OA_ID);
-      if (settings.ZALO_ACCESS_TOKEN !== undefined) setZaloAccessToken(settings.ZALO_ACCESS_TOKEN);
-      if (settings.ZALO_REFRESH_TOKEN !== undefined) setZaloRefreshToken(settings.ZALO_REFRESH_TOKEN);
       if (settings.ZALO_TEMPLATE_ID_OTP !== undefined) setZaloTemplateIdOtp(settings.ZALO_TEMPLATE_ID_OTP);
       if (settings.ZALO_TEMPLATE_ID_ORDER_SUCCESS !== undefined) setZaloTemplateIdOrderSuccess(settings.ZALO_TEMPLATE_ID_ORDER_SUCCESS);
       if (settings.ZALO_NOTIFY_ON_ORDER_SUCCESS !== undefined) setZaloNotifyOnOrderSuccess(settings.ZALO_NOTIFY_ON_ORDER_SUCCESS === "true");
       if (settings.ZALO_MODE_DEVELOPMENT !== undefined) setZaloModeDevelopment(settings.ZALO_MODE_DEVELOPMENT === "true");
+      if (settings.ZALO_DEV_TEST_PHONES !== undefined) setZaloDevTestPhones(settings.ZALO_DEV_TEST_PHONES);
+      if (settings.ZALO_POINTS_DIVISOR !== undefined) setZaloPointsDivisor(settings.ZALO_POINTS_DIVISOR || "1000");
 
       // Parse AI reviews list
       if (settings.AI_GENERATED_REVIEWS) {
@@ -400,21 +476,28 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
       SOCIAL_ZL_LINK: socialZlLink.trim(),
       FOOTER_COPYRIGHT: footerCopyright.trim(),
       FAVICON_URL: faviconUrl.trim(),
+      ABOUT_PAGE_TITLE: aboutTitle.trim(),
+      ABOUT_PAGE_SUBTITLE: aboutSubtitle.trim(),
+      ABOUT_PAGE_CONTENT: aboutContent.trim(),
+      ABOUT_PAGE_IMAGE_URL: aboutImageUrl.trim(),
+      shipping_rule_type: shippingRuleType,
+      shipping_fee_flat: String(shippingFeeFlat),
+      shipping_fee_inner: String(shippingFeeInner),
+      shipping_fee_outer: String(shippingFeeOuter),
+      shipping_free_enabled: String(shippingFreeEnabled),
+      shipping_free_threshold: String(shippingFreeThreshold),
       SMTP_HOST: smtpHost.trim(),
       SMTP_PORT: smtpPort.trim(),
       SMTP_USER: smtpUser.trim(),
-      SMTP_PASS: smtpPass.trim(),
       SMTP_SECURE: String(smtpSecure),
       SMTP_FROM_EMAIL: smtpFromEmail.trim(),
       ZALO_APP_ID: zaloAppId.trim(),
-      ZALO_APP_SECRET: zaloAppSecret.trim(),
-      ZALO_OA_ID: zaloOaId.trim(),
-      ZALO_ACCESS_TOKEN: zaloAccessToken.trim(),
-      ZALO_REFRESH_TOKEN: zaloRefreshToken.trim(),
       ZALO_TEMPLATE_ID_OTP: zaloTemplateIdOtp.trim(),
       ZALO_TEMPLATE_ID_ORDER_SUCCESS: zaloTemplateIdOrderSuccess.trim(),
       ZALO_NOTIFY_ON_ORDER_SUCCESS: String(zaloNotifyOnOrderSuccess),
       ZALO_MODE_DEVELOPMENT: String(zaloModeDevelopment),
+      ZALO_DEV_TEST_PHONES: zaloDevTestPhones.trim(),
+      ZALO_POINTS_DIVISOR: zaloPointsDivisor.trim() || "1000",
     });
   };
 
@@ -426,27 +509,87 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
     }
   };
 
+  const asRecord = (value: unknown): Record<string, unknown> =>
+    Boolean(value) && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+
+  const summarizeZaloResponse = (data: unknown) => {
+    const root = asRecord(data);
+    const nestedData = asRecord(root.data);
+    const nestedError = asRecord(root.error);
+
+    return {
+      error: root.zalo_error ?? nestedError.zalo_error ?? root.error ?? null,
+      message: root.zalo_message ?? root.message ?? nestedError.message ?? null,
+      msg_id: nestedData.msg_id ?? root.msg_id ?? null,
+      sent_time: nestedData.sent_time ?? root.sent_time ?? null,
+      mode: root.mode ?? nestedError.mode ?? null,
+      template_id: root.template_id ?? nestedError.template_id ?? null,
+      tracking_id: root.tracking_id ?? nestedError.tracking_id ?? null,
+    };
+  };
+
   const toggleSelectedCustomer = (id: number) => {
     setSelectedCustomerIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   };
 
   const currentCustomerItems = customerMasterData?.items || [];
+  const approvedTemplates: ApprovedZaloTemplate[] = zaloTemplates || [];
   const selectedBinding = (zaloBindings || []).find((item) => item.code === campaignBindingCode) || null;
   const campaignBindings = (zaloBindings || []).filter((item) => item.category === "campaign");
   const transactionalBindings = (zaloBindings || []).filter((item) => item.category === "transactional");
+  const activeTransactionalBindings = transactionalBindings.filter((item) => item.is_active);
+  const otpBinding = (zaloBindings || []).find((item) => item.code === "forgot_password_otp") || null;
+  const deliveryBinding = (zaloBindings || []).find((item) => item.code === "delivery_completed_points") || null;
+
+  useEffect(() => {
+    if (otpBinding?.zalo_template_id) {
+      setZaloTemplateIdOtp(otpBinding.zalo_template_id);
+    }
+    if (deliveryBinding?.zalo_template_id) {
+      setZaloTemplateIdDeliveryCompleted(deliveryBinding.zalo_template_id);
+    }
+  }, [otpBinding?.zalo_template_id, deliveryBinding?.zalo_template_id]);
+
+  useEffect(() => {
+    if (activeTransactionalBindings.some((item) => item.code === devTriggerBindingCode)) {
+      return;
+    }
+    setDevTriggerBindingCode(activeTransactionalBindings[0]?.code || "");
+  }, [activeTransactionalBindings, devTriggerBindingCode]);
+
+  useEffect(() => {
+    const nextTemplates = zaloTemplates || [];
+    if (devTemplateId || nextTemplates.length === 0) {
+      return;
+    }
+    setDevTemplateId(nextTemplates[0]?.templateId || "");
+  }, [zaloTemplates, devTemplateId]);
+
   const zaloSetupStatus: ZaloSetupStatus = {
     isConnectionReady: Boolean(
       zaloAppId.trim() &&
-      zaloAppSecret.trim() &&
-      zaloOaId.trim() &&
-      (zaloAccessToken.trim() || zaloRefreshToken.trim()),
+      zaloAccessToken.trim(),
     ),
     hasAnyTemplate:
       campaignBindings.length + transactionalBindings.length > 0 ||
-      Boolean(zaloTemplateIdOtp.trim() || zaloTemplateIdOrderSuccess.trim()),
+      Boolean(zaloTemplateIdOtp.trim() || zaloTemplateIdDeliveryCompleted.trim()),
     hasCampaignBinding: campaignBindings.some((item) => item.is_active),
     selectedRecipientsCount: selectedCustomerIds.length,
   };
+  const zaloWorkflowMap = new Map((zaloOverview?.workflows || []).map((item) => [item.code, item]));
+  const otpWorkflow = zaloWorkflowMap.get("forgot_password_otp") || null;
+  const deliveryWorkflow = zaloWorkflowMap.get("delivery_completed_points") || null;
+  const orderSuccessWorkflow = zaloWorkflowMap.get("order_success") || null;
+  const zaloDevChecklist = [
+    { label: "Co App ID", done: Boolean(zaloAppId.trim()) },
+    { label: "Co Access Token", done: Boolean(zaloAccessToken.trim()) },
+    { label: "Co so admin test", done: Boolean(zaloDevTestPhones.trim()) },
+    { label: "OTP test thanh cong", done: Boolean(testZaloResult?.success) },
+    { label: "Template thu cong thanh cong", done: Boolean(testTemplateResult?.success) },
+    { label: "Trigger gia lap thanh cong", done: Boolean(testTriggerResult?.success) },
+  ];
 
   const resetBindingDraft = () => {
     setBindingDraft({
@@ -458,6 +601,463 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
       default_values: "{}",
       is_active: true,
     });
+  };
+
+  const applyTemplateId = (target: "otp" | "delivery", templateId: string) => {
+    if (target === "otp") {
+      setZaloTemplateIdOtp(templateId);
+      return;
+    }
+    setZaloTemplateIdDeliveryCompleted(templateId);
+  };
+
+  const hasApprovedTemplate = (templateId: string) =>
+    approvedTemplates.some((item) => item.templateId === templateId);
+
+  const buildQuickTemplatePayload = (templateId: string): Record<string, string | number | boolean> => {
+    if (templateId === zaloTemplateIdOtp.trim()) {
+      return {
+        otp: "123456",
+        otp_code: "123456",
+        code: "123456",
+        expiry_minutes: "5",
+      };
+    }
+    if (templateId === zaloTemplateIdDeliveryCompleted.trim()) {
+      return {
+        order_code: "TEST-001",
+        order_date: "30/07/2026",
+        note: "Gui thu tu trang admin",
+        price: 100000,
+        customer_name: "Khach test",
+        total_point: 60,
+        customer_code: "CUS-TEST",
+        point: 30,
+      };
+    }
+    return {
+      customer_name: "Khach test",
+      phone: devTemplatePhone || "0900000000",
+    };
+  };
+
+  const saveBusinessBinding = async (payload: {
+    code: string;
+    name: string;
+    trigger_type: "otp" | "delivery_completed";
+    zalo_template_id: string;
+    description: string;
+    variable_mapping: Record<string, string>;
+    default_values?: Record<string, string>;
+    is_active: boolean;
+    is_auto_enabled: boolean;
+  }) => {
+    await saveZaloTemplateBinding({
+      ...payload,
+      category: "transactional",
+      send_mode: zaloModeDevelopment ? "development" : "production",
+      default_values: payload.default_values || {},
+    } as any);
+    await refetchZaloBindings();
+    await refetchZaloActivity();
+  };
+
+  const hasTemplatePermissionError =
+    zaloTemplatesError instanceof Error &&
+    /does not have permission|khong co quyen|không có quyền|permission/i.test(zaloTemplatesError.message);
+
+  const buildZaloPermissionHint = (message: string) => {
+    if (!/does not have permission|khong co quyen|không có quyền|permission/i.test(message)) {
+      return message;
+    }
+    return `${message} Vui lòng kiểm tra lại quyền gửi Template Message/ZNS của OA cho app hiện tại. Access token có thể đúng nhưng OA/app vẫn chưa được Zalo cấp quyền gọi API gửi template.`;
+  };
+
+  const refreshZaloCenter = async () => {
+    await Promise.all([refetchZaloOverview(), refetchZaloBindings(), refetchZaloActivity()]);
+  };
+
+  const handleSaveZaloSecrets = async () => {
+    try {
+      setSavingZaloSecrets(true);
+      setZaloSecretSaveMessage(null);
+      await updateZaloSecrets({
+        access_token: zaloAccessToken.trim() || undefined,
+        refresh_token: zaloRefreshToken.trim() || undefined,
+        app_secret: zaloAppSecret.trim() || undefined,
+      });
+      setZaloSecretSaveMessage("Da luu secret Zalo thanh cong.");
+      await refreshZaloCenter();
+    } catch (err) {
+      setZaloSecretSaveMessage((err as Error).message || "Khong the luu secret Zalo.");
+    } finally {
+      setSavingZaloSecrets(false);
+    }
+  };
+
+  const handleApplyZaloStandardSetup = async () => {
+    try {
+      setApplyingZaloSetup(true);
+      setZaloSetupMessage(null);
+      await applyZaloStandardSetup({
+        app_id: zaloAppId.trim(),
+        otp_template_id: zaloTemplateIdOtp.trim(),
+        delivery_template_id: zaloTemplateIdDeliveryCompleted.trim(),
+        order_success_template_id: zaloTemplateIdOrderSuccess.trim(),
+        enable_delivery_completed: Boolean(deliveryBinding?.is_auto_enabled ?? true),
+        enable_order_success: zaloNotifyOnOrderSuccess,
+        mode: zaloModeDevelopment ? "development" : "production",
+        dev_test_phones: zaloDevTestPhones.trim(),
+        points_divisor: zaloPointsDivisor.trim() || "1000",
+      });
+      setZaloSetupMessage("Da ap dung cau hinh Zalo chuan cho 3 nghiep vu chinh.");
+      await qc.invalidateQueries({ queryKey: ["admin-system-settings"] });
+      await refreshZaloCenter();
+    } catch (err) {
+      setZaloSetupMessage((err as Error).message || "Khong the ap dung cau hinh Zalo chuan.");
+    } finally {
+      setApplyingZaloSetup(false);
+    }
+  };
+
+  const renderZaloOverviewPanel = () => {
+    const overview = zaloOverview as ZaloSetupOverview | undefined;
+    const chips = [
+      { label: "Ket noi", done: Boolean(overview?.connection.app_id_set && overview?.connection.access_token_set) },
+      { label: "Quen mat khau", done: Boolean(otpWorkflow?.ready) },
+      { label: "Giao hang + diem", done: Boolean(deliveryWorkflow?.ready) },
+      { label: "Thong bao don", done: Boolean(orderSuccessWorkflow?.ready) },
+    ];
+
+    return (
+      <section className="space-y-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-[#12372d]">Tong quan setup Zalo ZBS</h3>
+            <p className="text-xs text-slate-600">
+              Tap trung vao 3 nghiep vu dang can van hanh: quen mat khau, thong bao giao hang + tich diem va thong bao don hang.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {chips.map((item) => (
+              <span key={item.label} className={`rounded-full px-3 py-1 text-[11px] font-bold ${item.done ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                {item.done ? "Ready" : "Can setup"} · {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          {[otpWorkflow, deliveryWorkflow, orderSuccessWorkflow].filter(Boolean).map((workflow) => (
+            <div key={workflow?.code} className="rounded-xl border border-white bg-white/90 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-slate-800">{workflow?.title}</div>
+                  <div className="mt-1 text-[11px] text-slate-500">Template: {workflow?.template_id || "Chua gan"}</div>
+                </div>
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${workflow?.ready ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                  {workflow?.ready ? "Ready" : "Loi setup"}
+                </span>
+              </div>
+              <div className="mt-3 text-[11px] text-slate-600">
+                {workflow?.issues?.length ? workflow.issues.join(", ") : "Dang o trang thai tot."}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {overview?.recommendations?.length ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+            <div className="font-bold">Khuyen nghi uu tien</div>
+            <ul className="mt-2 space-y-1">
+              {overview.recommendations.slice(0, 5).map((item) => (
+                <li key={item}>• {item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={handleApplyZaloStandardSetup} disabled={applyingZaloSetup} className="rounded-xl bg-[#12372d] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1f6a52] hover:cursor-pointer disabled:opacity-50">
+            {applyingZaloSetup ? "Dang ap dung..." : "Ap dung setup chuan"}
+          </button>
+          <button type="button" onClick={() => refreshZaloCenter()} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:cursor-pointer">
+            Lam moi tong quan
+          </button>
+          {zaloSetupMessage ? <div className="self-center text-xs font-semibold text-slate-600">{zaloSetupMessage}</div> : null}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-4">
+          <div className="rounded-xl border border-white bg-white/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Tong gui</div>
+            <div className="mt-2 text-2xl font-black text-slate-800">{zaloStats?.totals.total || 0}</div>
+          </div>
+          <div className="rounded-xl border border-white bg-white/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Da gui</div>
+            <div className="mt-2 text-2xl font-black text-emerald-700">{zaloStats?.totals.sent || 0}</div>
+          </div>
+          <div className="rounded-xl border border-white bg-white/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Da nhan</div>
+            <div className="mt-2 text-2xl font-black text-sky-700">{zaloStats?.totals.delivered || 0}</div>
+          </div>
+          <div className="rounded-xl border border-white bg-white/90 p-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">That bai / chan</div>
+            <div className="mt-2 text-2xl font-black text-rose-700">{(zaloStats?.totals.failed || 0) + (zaloStats?.totals.blocked || 0)}</div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-white bg-white/90 p-4">
+          <div className="mb-3 text-sm font-bold text-slate-800">Thong ke theo workflow</div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {Object.entries(zaloStats?.by_trigger || {}).map(([code, item]) => (
+              <div key={code} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-700">
+                <div className="font-bold text-slate-800">{code}</div>
+                <div className="mt-2">Tong: {item.total}</div>
+                <div>Sent: {item.sent}</div>
+                <div>Delivered: {item.delivered}</div>
+                <div>Failed: {item.failed}</div>
+                <div>Blocked: {item.blocked}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-white bg-white/90 p-4">
+          <div className="mb-3 text-sm font-bold text-slate-800">Log gan day va cac tin loi</div>
+          <div className="space-y-2">
+            {(zaloLogs || []).slice(0, 8).map((item) => (
+              <div key={`overview-log-${item.id}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-bold text-slate-800">{item.trigger_code || item.template_binding_code}</div>
+                  <div className={`${item.status === "failed" || item.status === "blocked" ? "text-rose-600" : item.status === "delivered" ? "text-sky-600" : "text-slate-500"}`}>{item.status}</div>
+                </div>
+                <div className="mt-1">{item.phone || "Khong co SDT"} · template {item.template_id}</div>
+                {item.error_message ? <div className="mt-1 text-rose-600">{item.error_message}</div> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderZaloQuickControlPanel = () => (
+    <section className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <h3 className="text-sm font-bold text-slate-800">1. Ket noi Zalo ZBS</h3>
+          <p className="text-xs text-slate-500">Luu App ID, token va secret theo luong rieng de de kiem soat va test lai.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input value={zaloAppId} onChange={(e) => setZaloAppId(e.target.value)} placeholder="App ID" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={zaloAccessToken} onChange={(e) => setZaloAccessToken(e.target.value)} placeholder="Access Token moi" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={zaloRefreshToken} onChange={(e) => setZaloRefreshToken(e.target.value)} placeholder="Refresh Token (neu co)" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={zaloAppSecret} onChange={(e) => setZaloAppSecret(e.target.value)} placeholder="App Secret (neu co)" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <textarea value={zaloDevTestPhones} onChange={(e) => setZaloDevTestPhones(e.target.value)} rows={3} placeholder="So admin test, cach nhau bang dau phay" className="sm:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" onClick={handleSaveZaloSecrets} disabled={savingZaloSecrets} className="rounded-xl bg-[#12372d] px-4 py-2 text-xs font-bold text-white hover:bg-[#1f6a52] hover:cursor-pointer disabled:opacity-50">
+            {savingZaloSecrets ? "Dang luu secret..." : "Luu token / secret"}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateMutation.mutate({
+                ZALO_APP_ID: zaloAppId.trim(),
+                ZALO_MODE_DEVELOPMENT: String(zaloModeDevelopment),
+                ZALO_DEV_TEST_PHONES: zaloDevTestPhones.trim(),
+                ZALO_NOTIFY_ON_ORDER_SUCCESS: String(zaloNotifyOnOrderSuccess),
+                ZALO_POINTS_DIVISOR: zaloPointsDivisor.trim() || "1000",
+              })
+            }
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:cursor-pointer"
+          >
+            Luu cau hinh ket noi
+          </button>
+          {zaloSecretSaveMessage ? <div className="self-center text-xs font-semibold text-slate-600">{zaloSecretSaveMessage}</div> : null}
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">Access Token: {zaloOverview?.secrets?.access_token?.is_set ? zaloOverview.secrets.access_token.masked_value : "Chua luu"}</div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">Refresh Token: {zaloOverview?.secrets?.refresh_token?.is_set ? zaloOverview.secrets.refresh_token.masked_value : "Chua luu"}</div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">App Secret: {zaloOverview?.secrets?.app_secret?.is_set ? zaloOverview.secrets.app_secret.masked_value : "Chua luu"}</div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <h3 className="text-sm font-bold text-slate-800">2. Nghiep vu dang dung</h3>
+          <p className="text-xs text-slate-500">Map nhanh 3 workflow chinh de van hanh on dinh va de kiem tra.</p>
+        </div>
+        <div className="space-y-3">
+          <input value={zaloTemplateIdOtp} onChange={(e) => setZaloTemplateIdOtp(e.target.value)} placeholder="Template ID quen mat khau / OTP" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={zaloTemplateIdDeliveryCompleted} onChange={(e) => setZaloTemplateIdDeliveryCompleted(e.target.value)} placeholder="Template ID giao hang + tich diem" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={zaloTemplateIdOrderSuccess} onChange={(e) => setZaloTemplateIdOrderSuccess(e.target.value)} placeholder="Template ID thong bao don hang" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <input value={zaloPointsDivisor} onChange={(e) => setZaloPointsDivisor(e.target.value)} placeholder="1000" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-700">1 diem / {Number(zaloPointsDivisor || 1000).toLocaleString()}d</div>
+          </div>
+          <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+            <span>Thong bao don hang thanh cong</span>
+            <input type="checkbox" checked={zaloNotifyOnOrderSuccess} onChange={(e) => setZaloNotifyOnOrderSuccess(e.target.checked)} />
+          </label>
+          <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+            <span>{zaloModeDevelopment ? "Development mode" : "Production mode"}</span>
+            <input type="checkbox" checked={zaloModeDevelopment} onChange={(e) => setZaloModeDevelopment(e.target.checked)} />
+          </label>
+          <button type="button" onClick={handleApplyZaloStandardSetup} disabled={applyingZaloSetup} className="w-full rounded-xl bg-[#12372d] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1f6a52] hover:cursor-pointer disabled:opacity-50">
+            {applyingZaloSetup ? "Dang ap dung..." : "Ap dung setup chuan cho 3 workflow"}
+          </button>
+          {zaloSetupMessage ? <div className="text-xs font-semibold text-slate-600">{zaloSetupMessage}</div> : null}
+        </div>
+      </div>
+    </section>
+  );
+
+  const renderZaloQuickStartPanel = () => {
+    const selectedTemplate = approvedTemplates.find((item) => item.templateId === devTemplateId) || null;
+
+    return (
+      <section className="rounded-3xl border border-emerald-200 bg-[linear-gradient(135deg,#f3fbf6_0%,#ffffff_55%,#ecfdf5_100%)] p-5 shadow-sm">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <div className="text-base font-bold text-[#12372d]">Test nhanh ZBS</div>
+            <p className="mt-1 max-w-2xl text-xs text-slate-600">
+              Luong gon de test template: nhap token, tai danh sach template da duyet, chon mau va gui thu den so dien thoai.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-white/70 bg-white/80 px-3 py-2 text-[11px] font-semibold text-slate-600">
+            {approvedTemplates.length > 0 ? `${approvedTemplates.length} template da duyet` : "Chua tai template"}
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 lg:grid-cols-[1.2fr_1.2fr_auto]">
+          <input
+            value={zaloAccessToken}
+            onChange={(e) => setZaloAccessToken(e.target.value)}
+            placeholder="Dan Access Token vao day"
+            className="rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+          />
+          <input
+            value={zaloRefreshToken}
+            onChange={(e) => setZaloRefreshToken(e.target.value)}
+            placeholder="Refresh Token (neu co)"
+            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+          />
+          <button
+            type="button"
+            onClick={handleSaveZaloSecrets}
+            disabled={savingZaloSecrets || !zaloAccessToken.trim()}
+            className="rounded-2xl bg-[#12372d] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#1f6a52] hover:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {savingZaloSecrets ? "Dang luu..." : "Luu token"}
+          </button>
+        </div>
+
+        <div className="mt-4 grid gap-3 xl:grid-cols-[1.1fr_1.1fr_auto]">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold text-slate-800">1. Lay template da duyet</div>
+                <p className="mt-1 text-xs text-slate-500">Nhan tai lai sau khi doi token hoac khi vua duyet them template tren ZBS.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => refetchTemplates()}
+                disabled={isLoadingTemplates || !zaloAccessToken.trim()}
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 hover:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isLoadingTemplates ? "Dang tai..." : "Lay template"}
+              </button>
+            </div>
+            <div className="mt-3 text-[11px] text-slate-500">
+              {selectedTemplate ? `Dang chon: ${selectedTemplate.templateName} (#${selectedTemplate.templateId})` : "Chua chon template nao."}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="text-sm font-bold text-slate-800">2. Chon template</div>
+            <select
+              value={devTemplateId}
+              onChange={(e) => setDevTemplateId(e.target.value)}
+              className="mt-3 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+            >
+              <option value="">Chon template da duyet</option>
+              {approvedTemplates.map((item) => (
+                <option key={`quick-template-${item.templateId}`} value={item.templateId}>
+                  {item.templateName} - #{item.templateId}
+                </option>
+              ))}
+            </select>
+            {!selectedTemplate && approvedTemplates.length === 0 ? (
+              <div className="mt-2 text-[11px] text-amber-700">Chua co du lieu. Hay luu token va bam Lay template.</div>
+            ) : null}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="text-sm font-bold text-slate-800">3. So test</div>
+            <input
+              value={devTemplatePhone}
+              onChange={(e) => setDevTemplatePhone(e.target.value)}
+              placeholder="Nhap so dien thoai"
+              className="mt-3 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-white/80 p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="text-sm font-bold text-slate-800">4. Gui test ngay</div>
+              <p className="mt-1 text-xs text-slate-500">
+                He thong se tu tao payload mau theo template OTP hoac tich diem. Cac template khac se gui payload test toi gian.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={testingCustomTemplate || !devTemplatePhone.trim() || !devTemplateId.trim()}
+              onClick={async () => {
+                setTestingCustomTemplate(true);
+                setTestTemplateResult(null);
+                try {
+                  const payload = buildQuickTemplatePayload(devTemplateId.trim());
+                  setDevTemplatePayload(JSON.stringify(payload, null, 2));
+                  const res = await testZaloTemplate({
+                    phone: devTemplatePhone.trim(),
+                    template_id: devTemplateId.trim(),
+                    payload,
+                    mode: zaloModeDevelopment ? "development" : "production",
+                  });
+                  setTestTemplateResult({ success: true, message: res.message || "Gui test template thanh cong.", data: res });
+                  await refetchZaloActivity();
+                } catch (err: any) {
+                  setTestTemplateResult({
+                    success: false,
+                    message: err.response?.data?.message || err.message || "Gui test template that bai.",
+                    data: err.response?.data?.error || err.response?.data,
+                  });
+                } finally {
+                  setTestingCustomTemplate(false);
+                }
+              }}
+              className="rounded-2xl bg-[#12372d] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1f6a52] hover:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {testingCustomTemplate ? "Dang gui..." : "Gui test"}
+            </button>
+          </div>
+
+          {testTemplateResult && (
+            <div className={`mt-4 rounded-2xl border px-4 py-3 text-xs ${testTemplateResult.success ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-rose-100 bg-rose-50 text-rose-700"}`}>
+              <div className="font-bold">{testTemplateResult.message}</div>
+              {testTemplateResult.data ? (
+                <pre className="mt-2 overflow-auto rounded-xl bg-white/80 p-3 font-mono text-[11px] font-normal text-slate-700">
+                  {JSON.stringify(summarizeZaloResponse(testTemplateResult.data), null, 2)}
+                </pre>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </section>
+    );
   };
 
   if (isLoading) {
@@ -509,32 +1109,25 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
+          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">App Secret</label>
+          <input
+            type="password"
+            value={zaloAppSecret}
+            onChange={(e) => setZaloAppSecret(e.target.value)}
+            placeholder="Nhap App Secret neu can refresh token"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+          />
+          <p className="mt-1 text-[11px] text-slate-400">
+            {zaloOverview?.secrets?.app_secret?.is_set ? `Dang co secret: ${zaloOverview.secrets.app_secret.masked_value}` : "Chua luu App Secret."}
+          </p>
+        </div>
+        <div>
           <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Zalo App ID</label>
           <input
             type="text"
             value={zaloAppId}
             onChange={(e) => setZaloAppId(e.target.value)}
             placeholder="Nhập App ID"
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">App Secret</label>
-          <input
-            type="password"
-            value={zaloAppSecret}
-            onChange={(e) => setZaloAppSecret(e.target.value)}
-            placeholder="Nhập App Secret"
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">OA ID</label>
-          <input
-            type="text"
-            value={zaloOaId}
-            onChange={(e) => setZaloOaId(e.target.value)}
-            placeholder="Nhập OA ID"
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
           />
         </div>
@@ -548,20 +1141,44 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
           />
         </div>
-        <div className="sm:col-span-2">
+        <div>
           <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Refresh Token</label>
           <input
             type="text"
             value={zaloRefreshToken}
             onChange={(e) => setZaloRefreshToken(e.target.value)}
-            placeholder="Nhập Refresh Token để tự gia hạn"
+            placeholder="Không bắt buộc"
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
           />
           <p className="mt-1 text-[11px] text-slate-400">
-            Hệ thống sẽ dùng refresh token để tự gia hạn access token khi gần hết hạn.
+            Có thì nhập để lưu tham khảo hoặc hỗ trợ gia hạn token về sau.
           </p>
         </div>
+        <div>
+          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">So admin test</label>
+          <textarea
+            value={zaloDevTestPhones}
+            onChange={(e) => setZaloDevTestPhones(e.target.value)}
+            rows={3}
+            placeholder="0987654321, 0912345678"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+          />
+          <p className="mt-1 text-[11px] text-slate-400">
+            Development mode chi gui toi so quan tri vien app/OA theo docs Zalo. Co the nhap nhieu so, moi dong hoac cach nhau bang dau phay.
+          </p>
+        </div>
+        <div className="sm:col-span-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+          Với luồng ZBS hiện tại, bạn chỉ cần `App ID` và `Access Token` để test. `Refresh Token` là tùy chọn, còn `OA ID` và `App Secret` đã được bỏ khỏi bước này để đỡ rườm rà.
+        </div>
       </div>
+
+      <datalist id="approved-zalo-templates">
+        {approvedTemplates.map((item) => (
+          <option key={`template-option-${item.templateId}`} value={item.templateId}>
+            {item.templateName}
+          </option>
+        ))}
+      </datalist>
 
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
         <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
@@ -573,7 +1190,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
         </label>
         <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
           <div>
-            <div className="text-sm font-bold text-slate-700">Development mode</div>
+            <div className="text-sm font-bold text-slate-700">{zaloModeDevelopment ? "Dev/Test: chi gui toi admin" : "Production: gui that"}</div>
             <div className="text-xs text-slate-500">Dùng để test trước khi gửi thật.</div>
           </div>
           <input type="checkbox" checked={zaloModeDevelopment} onChange={(e) => setZaloModeDevelopment(e.target.checked)} />
@@ -600,16 +1217,16 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           />
           <button
             type="button"
-            disabled={testingZalo || !testPhone}
+            disabled={testingZalo || !testPhone || !zaloDevTestPhones.trim()}
             onClick={async () => {
               setTestingZalo(true);
               setTestZaloResult(null);
               try {
-                const res = await testZaloSettings(testPhone);
-                setTestZaloResult({ success: true, message: res.message || "Gửi test thành công." });
+                const res = await testZaloSettings({ phone: testPhone, mode: "development" });
+                setTestZaloResult({ success: true, message: res.message || "Gui test thanh cong.", data: res });
               } catch (err: any) {
                 const msg = err.response?.data?.message || err.message || "Lỗi gửi test";
-                setTestZaloResult({ success: false, message: msg });
+                setTestZaloResult({ success: false, message: msg, data: err.response?.data?.error || err.response?.data });
               } finally {
                 setTestingZalo(false);
               }
@@ -621,7 +1238,12 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
         </div>
         {testZaloResult && (
           <div className={`mt-3 rounded-xl border px-3 py-2 text-xs font-bold ${testZaloResult.success ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-rose-100 bg-rose-50 text-rose-700"}`}>
-            {testZaloResult.message}
+            <div>{testZaloResult.message}</div>
+            {testZaloResult.data ? (
+              <pre className="mt-2 overflow-auto rounded-lg bg-white/70 p-2 font-mono text-[11px] font-normal text-slate-700">
+                {JSON.stringify(summarizeZaloResponse(testZaloResult.data), null, 2)}
+              </pre>
+            ) : null}
           </div>
         )}
       </div>
@@ -639,13 +1261,50 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
         <div className="space-y-2">
           {isLoadingTemplates ? (
             <div className="text-xs text-slate-500">Đang tải template...</div>
-          ) : (zaloTemplates || []).length === 0 ? (
+          ) : zaloTemplatesError ? (
+            <div className="space-y-2">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                {(zaloTemplatesError as Error).message}
+              </div>
+              {hasTemplatePermissionError ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  Token hiện tại gửi ZNS được nhưng không có quyền đọc danh sách template qua API này. Bạn vẫn có thể lấy ID mẫu đã duyệt ở ZBS và dán tay ở bước 2.
+                </div>
+              ) : null}
+            </div>
+          ) : approvedTemplates.length === 0 ? (
             <div className="text-xs text-slate-500">Chưa lấy được template nào từ Zalo.</div>
           ) : (
-            (zaloTemplates || []).slice(0, 6).map((item: any) => (
-              <div key={item.templateId} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                <div className="font-semibold text-slate-700">{item.templateName}</div>
-                <div className="text-slate-500">ID: {item.templateId}</div>
+            approvedTemplates.slice(0, 6).map((item) => (
+              <div key={item.templateId} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="font-semibold text-slate-700">{item.templateName}</div>
+                    <div className="text-slate-500">ID: {item.templateId}</div>
+                    {item.status ? <div className="text-[11px] text-slate-400">Trạng thái: {item.status}</div> : null}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => applyTemplateId("otp", item.templateId)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:cursor-pointer"
+                    >
+                      Gán OTP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyTemplateId("delivery", item.templateId)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:cursor-pointer"
+                    >
+                      Gán đơn hàng
+                    </button>
+                  </div>
+                </div>
+                {item.preview ? (
+                  <div className="mt-2 line-clamp-2 text-[11px] text-slate-400">
+                    {String(item.preview)}
+                  </div>
+                ) : null}
               </div>
             ))
           )}
@@ -667,32 +1326,44 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
-                <h4 className="text-sm font-bold text-slate-800">Template hệ thống</h4>
-                <p className="text-xs text-slate-500">Dùng cho OTP và đơn hàng thành công.</p>
+                <h4 className="text-sm font-bold text-slate-800">Template nghiệp vụ</h4>
+                <p className="text-xs text-slate-500">Tách riêng template OTP và template giao hàng hoàn tất + nhận điểm.</p>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">OTP quên mật khẩu</div>
                 <input
-                  type="text"
+                  list="approved-zalo-templates"
                   value={zaloTemplateIdOtp}
                   onChange={(e) => setZaloTemplateIdOtp(e.target.value)}
-                  placeholder="Template ID OTP"
+                  placeholder="Chọn hoặc dán ID template OTP"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
                 />
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Có thể dán trực tiếp ID mẫu từ ZBS nếu API không đọc được danh sách.
+                </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Đơn hàng thành công</div>
+                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Giao hàng + nhận điểm</div>
                 <input
-                  type="text"
-                  value={zaloTemplateIdOrderSuccess}
-                  onChange={(e) => setZaloTemplateIdOrderSuccess(e.target.value)}
-                  placeholder="Template ID đơn hàng"
+                  list="approved-zalo-templates"
+                  value={zaloTemplateIdDeliveryCompleted}
+                  onChange={(e) => setZaloTemplateIdDeliveryCompleted(e.target.value)}
+                  placeholder="Chọn hoặc dán ID template giao hàng"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
                 />
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Dán ID duyệt từ ZBS ngay cả khi API không đọc được danh sách template.
+                </p>
               </div>
             </div>
+            {approvedTemplates.length === 0 ? (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Chưa có danh sách template để chọn. Hãy kiểm tra Access Token, quyền OA và thử “Tải lại” ở bước 1.</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -784,7 +1455,27 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
                 <option value="campaign">campaign</option>
                 <option value="transactional">transactional</option>
               </select>
-              <input value={bindingDraft.zalo_template_id} onChange={(e) => setBindingDraft((prev) => ({ ...prev, zalo_template_id: e.target.value }))} placeholder="Zalo template ID" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" />
+              <select
+                value={bindingDraft.zalo_template_id}
+                onChange={(e) => setBindingDraft((prev) => ({ ...prev, zalo_template_id: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700"
+              >
+                <option value="">Chọn template đã duyệt</option>
+                {bindingDraft.zalo_template_id && !hasApprovedTemplate(bindingDraft.zalo_template_id) ? (
+                  <option value={bindingDraft.zalo_template_id}>{bindingDraft.zalo_template_id} · đang lưu</option>
+                ) : null}
+                {approvedTemplates.map((item) => (
+                  <option key={`binding-${item.templateId}`} value={item.templateId}>
+                    {item.templateName} · {item.templateId}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={bindingDraft.zalo_template_id}
+                onChange={(e) => setBindingDraft((prev) => ({ ...prev, zalo_template_id: e.target.value }))}
+                placeholder="Hoặc dán tay Zalo template ID nếu API không đọc được danh sách"
+                className="w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700"
+              />
               <textarea value={bindingDraft.variable_mapping} onChange={(e) => setBindingDraft((prev) => ({ ...prev, variable_mapping: e.target.value }))} rows={6} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-700" />
               <textarea value={bindingDraft.default_values} onChange={(e) => setBindingDraft((prev) => ({ ...prev, default_values: e.target.value }))} rows={5} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-700" />
               <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
@@ -990,6 +1681,12 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           </span>
         </div>
 
+        {zaloModeDevelopment ? (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+            Dang khoa production: campaign that chi mo khi tat Dev/Test mode va da co goi/quyen ZBS day du.
+          </div>
+        ) : null}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <input value={campaignName} onChange={(e) => setCampaignName(e.target.value)} placeholder="Tên chiến dịch" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
           <select value={campaignBindingCode} onChange={(e) => setCampaignBindingCode(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700">
@@ -1021,7 +1718,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           </button>
           <button
             type="button"
-            disabled={broadcasting || !campaignBindingCode || selectedCustomerIds.length === 0}
+            disabled={broadcasting || zaloModeDevelopment || !campaignBindingCode || selectedCustomerIds.length === 0}
             onClick={async () => {
               setBroadcasting(true);
               setBroadcastResult(null);
@@ -1073,85 +1770,559 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
     </div>
   );
 
+  const renderZaloDevCenter = () => (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <h3 className="text-base font-bold text-[#12372d]">Dev/Test</h3>
+          <p className="text-xs text-slate-500">Cấu hình token tối thiểu, test OTP, test template thủ công và xem phản hồi từ Zalo.</p>
+        </div>
+        {renderZaloConnectionStep()}
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <div className="mb-3 text-sm font-bold text-slate-800">Checklist readiness Dev/Test</div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {zaloDevChecklist.map((item) => (
+              <div key={item.label} className={`rounded-xl border px-3 py-2 text-xs font-bold ${item.done ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-500"}`}>
+                {item.done ? "OK" : "TODO"} - {item.label}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <h3 className="text-sm font-bold text-slate-800">Test trigger gia lap</h3>
+          <p className="text-xs text-slate-500">Test binding nghiep vu nhu delivery_completed_points ma khong can tao don that.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input value={devTriggerPhone} onChange={(e) => setDevTriggerPhone(e.target.value)} placeholder="So admin test" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <select value={devTriggerBindingCode} onChange={(e) => setDevTriggerBindingCode(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700">
+            {activeTransactionalBindings.length === 0 ? (
+              <option value="">Chua co binding active - hay luu template o Admin/Van hanh</option>
+            ) : null}
+            {activeTransactionalBindings.map((item) => (
+              <option key={`dev-trigger-${item.code}`} value={item.code}>
+                {item.code} - {item.name}
+              </option>
+            ))}
+          </select>
+          <textarea value={devTriggerContext} onChange={(e) => setDevTriggerContext(e.target.value)} rows={7} className="sm:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs text-slate-700" />
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={testingTrigger || !devTriggerPhone || !devTriggerBindingCode || activeTransactionalBindings.length === 0 || !zaloDevTestPhones.trim()}
+            onClick={async () => {
+              setTestingTrigger(true);
+              setTestTriggerResult(null);
+              try {
+                const res = await testZaloTrigger({
+                  binding_code: devTriggerBindingCode,
+                  phone: devTriggerPhone,
+                  runtime_context: parseJsonInput(devTriggerContext, {}),
+                  mode: "development",
+                });
+                setTestTriggerResult({ success: true, message: res.message || "Test trigger thanh cong.", data: res });
+                await refetchZaloActivity();
+              } catch (err: any) {
+                setTestTriggerResult({ success: false, message: err.response?.data?.message || err.message || "Test trigger that bai.", data: err.response?.data?.error || err.response?.data });
+              } finally {
+                setTestingTrigger(false);
+              }
+            }}
+            className="rounded-xl bg-[#12372d] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1f6a52] hover:cursor-pointer disabled:opacity-50"
+          >
+            {testingTrigger ? "Dang test..." : "Gui test trigger"}
+          </button>
+        </div>
+        {testTriggerResult && (
+          <div className={`mt-4 rounded-xl border px-3 py-2 text-xs font-bold ${testTriggerResult.success ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-rose-100 bg-rose-50 text-rose-700"}`}>
+            <div>{testTriggerResult.message}</div>
+            {testTriggerResult.data ? (
+              <pre className="mt-2 overflow-auto rounded-lg bg-white/70 p-2 font-mono text-[11px] font-normal text-slate-700">
+                {JSON.stringify(summarizeZaloResponse(testTriggerResult.data?.result || testTriggerResult.data), null, 2)}
+              </pre>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <h3 className="text-sm font-bold text-slate-800">Test template thủ công</h3>
+          <p className="text-xs text-slate-500">Dùng khi API danh sách template bị chặn quyền, chỉ cần nhập tay template ID từ ZBS.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-700">
+            Mau ZBS dang dung: Template ID 605774. Cac bien price, point, total_point phai gui dung kieu number.
+          </div>
+          <input value={devTemplatePhone} onChange={(e) => setDevTemplatePhone(e.target.value)} placeholder="Số điện thoại test" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={devTemplateId} onChange={(e) => setDevTemplateId(e.target.value)} placeholder="Template ID từ ZBS" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <textarea value={devTemplatePayload} onChange={(e) => setDevTemplatePayload(e.target.value)} rows={6} className="sm:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs text-slate-700" />
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={testingCustomTemplate || !devTemplatePhone || !devTemplateId || !zaloDevTestPhones.trim()}
+            onClick={async () => {
+              setTestingCustomTemplate(true);
+              setTestTemplateResult(null);
+              try {
+                const res = await testZaloTemplate({
+                  phone: devTemplatePhone,
+                  template_id: devTemplateId,
+                  payload: parseJsonInput(devTemplatePayload, {}),
+                  mode: "development",
+                });
+                setTestTemplateResult({ success: true, message: res.message || "Gui test template thanh cong.", data: res });
+                await refetchZaloActivity();
+              } catch (err: any) {
+                setTestTemplateResult({ success: false, message: err.response?.data?.message || err.message || "Gui test template that bai.", data: err.response?.data?.error || err.response?.data });
+              } finally {
+                setTestingCustomTemplate(false);
+              }
+            }}
+            className="rounded-xl bg-[#12372d] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1f6a52] hover:cursor-pointer disabled:opacity-50"
+          >
+            {testingCustomTemplate ? "Đang gửi..." : "Gửi test template"}
+          </button>
+        </div>
+        {testTemplateResult && (
+          <div className={`mt-4 rounded-xl border px-3 py-2 text-xs font-bold ${testTemplateResult.success ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-rose-100 bg-rose-50 text-rose-700"}`}>
+            <div>{testTemplateResult.message}</div>
+            {testTemplateResult.data ? (
+              <pre className="mt-2 overflow-auto rounded-lg bg-white/70 p-2 font-mono text-[11px] font-normal text-slate-700">
+                {JSON.stringify(summarizeZaloResponse(testTemplateResult.data), null, 2)}
+              </pre>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-800">Lịch sử test và trigger gần đây</h3>
+            <p className="text-xs text-slate-500">Giúp dev kiểm tra tin nào đã gửi, stub hay lỗi.</p>
+          </div>
+          <button type="button" onClick={() => refetchZaloActivity()} className="text-xs font-bold text-emerald-700 hover:underline">Tải lại</button>
+        </div>
+        <div className="space-y-3">
+          {(zaloActivity?.trigger_logs || []).length === 0 ? (
+            <div className="text-xs text-slate-500">Chưa có log trigger tự động.</div>
+          ) : (
+            (zaloActivity?.trigger_logs || []).map((item) => (
+              <div key={`trigger-${item.id}`} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-semibold text-slate-700">{item.trigger_code} · {item.phone || "Không có SĐT"}</div>
+                  <div className="text-slate-500">{item.status}</div>
+                </div>
+                <div className="mt-1 text-slate-500">{item.order_code ? `Đơn ${item.order_code}` : item.source_event_key}</div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderZaloAdminCenter = () => (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <h3 className="text-base font-bold text-[#12372d]">Admin / Vận hành</h3>
+          <p className="text-xs text-slate-500">Quản lý template nghiệp vụ, trigger tự động, công thức điểm và campaign marketing.</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-bold text-slate-800">Template OTP quên mật khẩu</h4>
+                <p className="text-xs text-slate-500">Binding nghiệp vụ gửi OTP tự động.</p>
+              </div>
+              <input type="checkbox" checked={Boolean(otpBinding?.is_auto_enabled)} onChange={async (e) => {
+                await saveBusinessBinding({
+                  code: "forgot_password_otp",
+                  name: "OTP quên mật khẩu",
+                  trigger_type: "otp",
+                  zalo_template_id: zaloTemplateIdOtp.trim(),
+                  description: "Template ZBS dùng cho OTP quên mật khẩu.",
+                  variable_mapping: {
+                    otp: "context.otp",
+                    code: "context.code",
+                    otp_code: "context.otp_code",
+                    expiry_minutes: "context.expiry_minutes",
+                  },
+                  is_active: true,
+                  is_auto_enabled: e.target.checked,
+                });
+              }} />
+            </div>
+            <input value={zaloTemplateIdOtp} onChange={(e) => setZaloTemplateIdOtp(e.target.value)} placeholder="Template ID OTP từ ZBS" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" />
+            <button type="button" onClick={async () => {
+              await saveBusinessBinding({
+                code: "forgot_password_otp",
+                name: "OTP quên mật khẩu",
+                trigger_type: "otp",
+                zalo_template_id: zaloTemplateIdOtp.trim(),
+                description: "Template ZBS dùng cho OTP quên mật khẩu.",
+                variable_mapping: {
+                  otp: "context.otp",
+                  code: "context.code",
+                  otp_code: "context.otp_code",
+                  expiry_minutes: "context.expiry_minutes",
+                },
+                is_active: true,
+                is_auto_enabled: Boolean(otpBinding?.is_auto_enabled),
+              });
+            }} className="mt-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:cursor-pointer">Lưu template OTP</button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-bold text-slate-800">Đã giao hàng + nhận điểm</h4>
+                <p className="text-xs text-slate-500">Tự gửi khi đơn completed từ web hoặc Pancake.</p>
+              </div>
+              <input type="checkbox" checked={Boolean(deliveryBinding?.is_auto_enabled)} onChange={async (e) => {
+                await saveBusinessBinding({
+                  code: "delivery_completed_points",
+                  name: "Đã giao hàng + nhận điểm",
+                  trigger_type: "delivery_completed",
+                  zalo_template_id: zaloTemplateIdDeliveryCompleted.trim(),
+                  description: "Template tự động khi đơn hàng hoàn tất, kèm số điểm nhận được.",
+                  variable_mapping: {
+                    customer_name: "context.customer_name",
+                    customer_code: "context.customer_code",
+                    order_code: "context.order_code",
+                    order_date: "context.order_date",
+                    price: "context.price",
+                    point: "context.point",
+                    total_point: "context.total_point",
+                    note: "context.note",
+                  },
+                  default_values: { note: "Cảm ơn bạn đã mua hàng tại SHOP THU BÙI." },
+                  is_active: true,
+                  is_auto_enabled: e.target.checked,
+                });
+              }} />
+            </div>
+            <input value={zaloTemplateIdDeliveryCompleted} onChange={(e) => setZaloTemplateIdDeliveryCompleted(e.target.value)} placeholder="Template ID giao hàng + điểm" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" />
+            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+              <input value={zaloPointsDivisor} onChange={(e) => setZaloPointsDivisor(e.target.value)} placeholder="1000" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" />
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">1 điểm / {Number(zaloPointsDivisor || 1000).toLocaleString()}đ</div>
+            </div>
+            <button type="button" onClick={async () => {
+              await saveBusinessBinding({
+                code: "delivery_completed_points",
+                name: "Đã giao hàng + nhận điểm",
+                trigger_type: "delivery_completed",
+                zalo_template_id: zaloTemplateIdDeliveryCompleted.trim(),
+                description: "Template tự động khi đơn hàng hoàn tất, kèm số điểm nhận được.",
+                variable_mapping: {
+                  customer_name: "context.customer_name",
+                  customer_code: "context.customer_code",
+                  order_code: "context.order_code",
+                  order_date: "context.order_date",
+                  price: "context.price",
+                  point: "context.point",
+                  total_point: "context.total_point",
+                  note: "context.note",
+                },
+                default_values: { note: "Cảm ơn bạn đã mua hàng tại SHOP THU BÙI." },
+                is_active: true,
+                is_auto_enabled: Boolean(deliveryBinding?.is_auto_enabled),
+              });
+              updateMutation.mutate({ ZALO_POINTS_DIVISOR: zaloPointsDivisor.trim() || "1000" });
+            }} className="mt-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:cursor-pointer">Lưu template giao hàng + điểm</button>
+          </div>
+        </div>
+      </div>
+
+      {renderZaloTemplateStep()}
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-800">Lịch sử campaign</h3>
+            <p className="text-xs text-slate-500">Theo dõi chiến dịch marketing và các trigger gần đây.</p>
+          </div>
+          <button type="button" onClick={() => refetchZaloActivity()} className="text-xs font-bold text-emerald-700 hover:underline">Tải lại</button>
+        </div>
+        <div className="space-y-3">
+          {(zaloActivity?.campaign_runs || []).length === 0 ? (
+            <div className="text-xs text-slate-500">Chưa có lịch sử campaign.</div>
+          ) : (
+            (zaloActivity?.campaign_runs || []).map((item) => (
+              <div key={`run-${item.id}`} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-semibold text-slate-700">{item.name || item.template_binding_code}</div>
+                  <div className="text-slate-500">{item.status}</div>
+                </div>
+                <div className="mt-1 text-slate-500">Success: {item.success_count || 0} · Fail: {item.fail_count || 0} · Stub: {item.stub_count || 0}</div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {renderZaloCampaignStep()}
+    </div>
+  );
+
   const renderZaloTab = () => (
     <form onSubmit={handleSave} className="space-y-6">
       <div className="border-b border-slate-100 pb-4">
         <h2 className="flex items-center gap-2 text-xl font-bold text-[#12372d]">
           <Phone className="h-5 w-5 text-emerald-600" />
-          Zalo CRM
+          ZBS Center
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Làm theo 3 bước rõ ràng: kết nối Zalo, chuẩn bị template, rồi chọn khách để gửi chiến dịch.
+          Một trung tâm quản lý Zalo ZBS cho 2 chế độ rõ ràng: dev/test để thử an toàn và admin/vận hành để bật trigger, quản lý template nghiệp vụ, campaign.
         </p>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
-        <ZaloStepCard
-          icon={<Settings2 className="h-4 w-4" />}
-          title="Bước 1: Kết nối Zalo"
-          description="Thiết lập token, chế độ test và kiểm tra gửi OTP."
-          status={zaloSetupStatus.isConnectionReady ? "Kết nối OK" : "Chưa cấu hình"}
-          active={activeZaloStep === "connection"}
-          onClick={() => setActiveZaloStep("connection")}
-        />
+      {renderZaloOverviewPanel()}
 
-        <ZaloStepCard
-          icon={<FileStack className="h-4 w-4" />}
-          title="Bước 2: Template & Kịch bản"
-          description="Quản lý template hệ thống và binding campaign."
-          status={zaloSetupStatus.hasAnyTemplate ? "Có template" : "Chưa có"}
-          active={activeZaloStep === "template"}
-          disabled={!zaloSetupStatus.isConnectionReady}
-          onClick={() => setActiveZaloStep("template")}
-        />
+      {renderZaloQuickStartPanel()}
 
-        <ZaloStepCard
-          icon={<SendHorizonal className="h-4 w-4" />}
-          title="Bước 3: Chọn khách & Gửi"
-          description="Lọc khách trước rồi tick chọn để gửi campaign."
-          status={zaloSetupStatus.selectedRecipientsCount > 0 ? `Đã chọn ${zaloSetupStatus.selectedRecipientsCount}` : "Chưa chọn khách"}
-          active={activeZaloStep === "campaign"}
-          disabled={!zaloSetupStatus.isConnectionReady}
-          onClick={() => setActiveZaloStep("campaign")}
-        />
+      {renderZaloQuickControlPanel()}
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => setZaloCenterMode("dev")}
+          className={`rounded-2xl border px-5 py-4 text-left transition ${
+            zaloCenterMode === "dev"
+              ? "border-[#1f6a52] bg-emerald-50 shadow-sm"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-sm font-bold text-slate-800">Dev / Test</div>
+              <div className="mt-1 text-xs text-slate-500">
+                Token tối thiểu, test OTP, test template thủ công, log gửi thử và fallback nhập tay template ID.
+              </div>
+            </div>
+            <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${zaloSetupStatus.isConnectionReady ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+              {zaloSetupStatus.isConnectionReady ? "Ready" : "Chưa đủ token"}
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setZaloCenterMode("admin")}
+          className={`rounded-2xl border px-5 py-4 text-left transition ${
+            zaloCenterMode === "admin"
+              ? "border-[#1f6a52] bg-emerald-50 shadow-sm"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-sm font-bold text-slate-800">Admin / Vận hành</div>
+              <div className="mt-1 text-xs text-slate-500">
+                Quản lý template nghiệp vụ, bật/tắt trigger tự động, cấu hình điểm, campaign và lịch sử chạy.
+              </div>
+            </div>
+            <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${zaloSetupStatus.hasAnyTemplate ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>
+              {zaloSetupStatus.hasAnyTemplate ? "Có template" : "Chưa map template"}
+            </span>
+          </div>
+        </button>
       </div>
 
-      {/* Full width panel below displaying active step contents */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm mt-3 transition-all">
-        {activeZaloStep === "connection" && (
-          <div className="space-y-4">
-            <div className="border-b border-slate-100 pb-2 mb-4">
-              <h3 className="text-base font-bold text-[#12372d] flex items-center gap-2">
-                <Settings2 className="h-4 w-4 text-emerald-600" />
-                Cấu hình Kết nối Zalo OA
-              </h3>
-            </div>
-            {renderZaloConnectionStep()}
-          </div>
-        )}
-        {activeZaloStep === "template" && (
-          <div className="space-y-4">
-            <div className="border-b border-slate-100 pb-2 mb-4">
-              <h3 className="text-base font-bold text-[#12372d] flex items-center gap-2">
-                <FileStack className="h-4 w-4 text-emerald-600" />
-                Quản lý Template & Kịch bản
-              </h3>
-            </div>
-            {renderZaloTemplateStep()}
-          </div>
-        )}
-        {activeZaloStep === "campaign" && (
-          <div className="space-y-4">
-            <div className="border-b border-slate-100 pb-2 mb-4">
-              <h3 className="text-base font-bold text-[#12372d] flex items-center gap-2">
-                <SendHorizonal className="h-4 w-4 text-emerald-600" />
-                Gửi chiến dịch & Chọn Khách Hàng
-              </h3>
-            </div>
-            {renderZaloCampaignStep()}
-          </div>
-        )}
+      <details className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <summary className="cursor-pointer list-none px-5 py-4 text-sm font-bold text-slate-800">
+          Cong cu nang cao
+        </summary>
+        <div className="border-t border-slate-100 px-5 py-5">
+          {zaloCenterMode === "dev" ? renderZaloDevCenter() : renderZaloAdminCenter()}
+        </div>
+      </details>
+
+      {renderSaveButton()}
+    </form>
+  );
+
+  const renderShippingTab = () => (
+    <form onSubmit={handleSave} className="space-y-6">
+      <div className="border-b border-slate-100 pb-4">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-[#12372d]">
+          <Truck className="h-5 w-5 text-emerald-600" />
+          Cấu hình Vận chuyển & Phí ship
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Thiết lập chính sách phí vận chuyển mặc định, theo khu vực địa lý và ngưỡng miễn phí vận chuyển.
+        </p>
       </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Left column: Shipping policy type selection */}
+        <section className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-5">
+          <h3 className="text-sm font-bold text-slate-800">1. Lựa chọn Chính sách Phí ship</h3>
+          <p className="text-xs text-slate-500">
+            Chọn phương thức tính phí phù hợp với quy mô vận hành của cửa hàng.
+          </p>
+
+          <div className="space-y-3 pt-2">
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 hover:cursor-pointer hover:bg-slate-50/50 transition-colors">
+              <input
+                type="radio"
+                name="shippingRuleType"
+                value="flat"
+                checked={shippingRuleType === "flat"}
+                onChange={() => setShippingRuleType("flat")}
+                className="mt-1 text-emerald-600 focus:ring-emerald-500"
+              />
+              <div className="space-y-0.5">
+                <span className="text-xs font-bold text-slate-800">Đồng giá cố định (Flat rate)</span>
+                <p className="text-[11px] text-slate-500">
+                  Áp dụng một mức phí vận chuyển cố định cho tất cả đơn hàng không phân biệt địa lý.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 hover:cursor-pointer hover:bg-slate-50/50 transition-colors">
+              <input
+                type="radio"
+                name="shippingRuleType"
+                value="tiered"
+                checked={shippingRuleType === "tiered"}
+                onChange={() => setShippingRuleType("tiered")}
+                className="mt-1 text-emerald-600 focus:ring-emerald-500"
+              />
+              <div className="space-y-0.5">
+                <span className="text-xs font-bold text-slate-800">Phân chia theo khu vực (Địa lý)</span>
+                <p className="text-[11px] text-slate-500">
+                  Mức phí khác nhau giữa nội thành TP.HCM (văn phòng chính) và ngoại tỉnh.
+                </p>
+              </div>
+            </label>
+          </div>
+        </section>
+
+        {/* Right column: Values configuration based on selection */}
+        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="text-sm font-bold text-slate-800">2. Mức Phí Vận Chuyển Chi Tiết</h3>
+
+          {shippingRuleType === "flat" ? (
+            <div className="space-y-2">
+              <label htmlFor="shippingFeeFlat" className="block text-xs font-semibold text-slate-600">
+                Phí vận chuyển đồng giá (VND)
+              </label>
+              <div className="relative">
+                <input
+                  id="shippingFeeFlat"
+                  type="number"
+                  value={shippingFeeFlat}
+                  onChange={(e) => setShippingFeeFlat(e.target.value)}
+                  placeholder="30000"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+                <span className="absolute right-3 top-2 text-xs font-semibold text-slate-400">đ</span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Tất cả đơn hàng sẽ được tính phí vận chuyển là {Number(shippingFeeFlat || 0).toLocaleString()}đ.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label htmlFor="shippingFeeInner" className="block text-xs font-semibold text-slate-600">
+                  Khu vực Nội thành TP.HCM (VND)
+                </label>
+                <div className="relative">
+                  <input
+                    id="shippingFeeInner"
+                    type="number"
+                    value={shippingFeeInner}
+                    onChange={(e) => setShippingFeeInner(e.target.value)}
+                    placeholder="20000"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                  <span className="absolute right-3 top-2 text-xs font-semibold text-slate-400">đ</span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Áp dụng cho địa chỉ người nhận tại TP. Hồ Chí Minh.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="shippingFeeOuter" className="block text-xs font-semibold text-slate-600">
+                  Ngoại tỉnh / Các tỉnh thành khác (VND)
+                </label>
+                <div className="relative">
+                  <input
+                    id="shippingFeeOuter"
+                    type="number"
+                    value={shippingFeeOuter}
+                    onChange={(e) => setShippingFeeOuter(e.target.value)}
+                    placeholder="35000"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                  <span className="absolute right-3 top-2 text-xs font-semibold text-slate-400">đ</span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Áp dụng cho tất cả địa chỉ nhận hàng tại tỉnh/thành khác.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Free Shipping Configuration */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="space-y-0.5">
+            <h3 className="text-sm font-bold text-slate-800">3. Chính sách Miễn Phí Vận Chuyển (Freeship)</h3>
+            <p className="text-xs text-slate-500">
+              Tự động giảm phí ship về 0đ khi đơn hàng đạt giá trị tối thiểu mong muốn.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShippingFreeEnabled(!shippingFreeEnabled)}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+              shippingFreeEnabled ? "bg-emerald-600" : "bg-slate-200"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                shippingFreeEnabled ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+
+        {shippingFreeEnabled && (
+          <div className="grid gap-4 md:grid-cols-2 pt-2 border-t border-slate-100">
+            <div className="space-y-2">
+              <label htmlFor="shippingFreeThreshold" className="block text-xs font-semibold text-slate-600">
+                Giá trị đơn hàng tối thiểu để được Freeship (VND)
+              </label>
+              <div className="relative">
+                <input
+                  id="shippingFreeThreshold"
+                  type="number"
+                  value={shippingFreeThreshold}
+                  onChange={(e) => setShippingFreeThreshold(e.target.value)}
+                  placeholder="500000"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+                <span className="absolute right-3 top-2 text-xs font-semibold text-slate-400">đ</span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Đơn hàng có tổng tiền sản phẩm lớn hơn hoặc bằng {Number(shippingFreeThreshold || 0).toLocaleString()}đ sẽ được miễn phí vận chuyển.
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
 
       {renderSaveButton()}
     </form>
@@ -1573,6 +2744,100 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
         </form>
       )}
 
+      {activeTab === "about" && (
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-xl font-bold text-[#12372d] flex items-center gap-2">
+              <Link className="h-5 w-5 text-emerald-600" />
+              Trang Giới thiệu
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Quản lý nội dung hiển thị cho trang giới thiệu công khai tại đường dẫn <span className="font-semibold text-slate-700">/gioi-thieu</span>.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Tiêu đề chính
+                </label>
+                <input
+                  type="text"
+                  value={aboutTitle}
+                  onChange={(e) => setAboutTitle(e.target.value)}
+                  placeholder="Ví dụ: Về SHOP THU BÙI"
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Tiêu đề phụ
+                </label>
+                <input
+                  type="text"
+                  value={aboutSubtitle}
+                  onChange={(e) => setAboutSubtitle(e.target.value)}
+                  placeholder="Một câu ngắn mô tả định vị thương hiệu"
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Ảnh đại diện / banner
+              </label>
+              <input
+                type="text"
+                value={aboutImageUrl}
+                onChange={(e) => setAboutImageUrl(e.target.value)}
+                placeholder="https://... hoặc /uploads/..."
+                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Có thể dán URL ảnh ngoài hoặc đường dẫn ảnh đã upload trên hệ thống.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Nội dung giới thiệu
+              </label>
+              <textarea
+                rows={12}
+                value={aboutContent}
+                onChange={(e) => setAboutContent(e.target.value)}
+                placeholder="Mỗi đoạn cách nhau bằng một dòng trống để hệ thống hiển thị dễ đọc hơn..."
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 outline-none focus:border-[#12372d] focus:ring-2 focus:ring-[#e9f4f0]"
+              />
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">Xem nhanh</div>
+              <div className="space-y-2">
+                <h3 className="text-lg font-bold text-slate-900">{aboutTitle || "Chưa có tiêu đề"}</h3>
+                {aboutSubtitle && <p className="text-sm text-slate-600">{aboutSubtitle}</p>}
+                {aboutImageUrl && (
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <img
+                      src={aboutImageUrl}
+                      alt={aboutTitle || "Giới thiệu"}
+                      className="h-48 w-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="text-sm leading-7 text-slate-700 whitespace-pre-line">
+                  {aboutContent}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {renderSaveButton()}
+        </form>
+      )}
+
       {activeTab === "footer" && (
         <form onSubmit={handleSave} className="space-y-6">
           <div className="border-b border-slate-100 pb-4">
@@ -1875,7 +3140,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
       )}
 
             {activeTab === "zalo" && renderZaloTab()}
+            {activeTab === "shipping" && renderShippingTab()}
     </article>
   );
 }
-

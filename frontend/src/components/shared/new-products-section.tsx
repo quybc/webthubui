@@ -42,6 +42,7 @@ export default function NewProductsSection({ products }: NewProductsSectionProps
       {totalPages > 1 && (
         <div className="flex items-center justify-center gap-1.5 mt-6 pt-4 border-t border-[#e2e8f0]">
           <button
+            suppressHydrationWarning
             type="button"
             onClick={() => handlePageChange(currentPage - 1)}
             disabled={currentPage <= 1}
@@ -54,6 +55,7 @@ export default function NewProductsSection({ products }: NewProductsSectionProps
             const isActive = page === currentPage;
             return (
               <button
+                suppressHydrationWarning
                 key={page}
                 type="button"
                 onClick={() => handlePageChange(page)}
@@ -69,6 +71,7 @@ export default function NewProductsSection({ products }: NewProductsSectionProps
           })}
 
           <button
+            suppressHydrationWarning
             type="button"
             onClick={() => handlePageChange(currentPage + 1)}
             disabled={currentPage >= totalPages}

@@ -21,6 +21,14 @@ const findByPhoneNormalized = async (phoneNormalized) => {
   return row;
 };
 
+const findByPhone = async (phone) => {
+  if (!phone) return null;
+  const row = await CustomerMaster.findOne({ where: { phone } });
+  if (!row) return null;
+  row.setDataValue("customer_tags", parseTags(row.customer_tags));
+  return row;
+};
+
 const findById = async (id) => {
   const row = await CustomerMaster.findByPk(id);
   if (!row) return null;
@@ -65,6 +73,7 @@ const list = async ({
   search = "",
   source = "all",
   has_web_account = "all",
+  activation_status = "all",
   zalo_opt_in_status = "all",
   is_active = "all",
   can_receive_zalo_campaign = "all",
@@ -91,6 +100,7 @@ const list = async ({
 
   if (source && source !== "all") where.source = source;
   if (has_web_account !== "all") where.has_web_account = has_web_account === "true";
+  if (activation_status && activation_status !== "all") where.activation_status = activation_status;
   if (zalo_opt_in_status && zalo_opt_in_status !== "all") where.zalo_opt_in_status = zalo_opt_in_status;
   if (is_active !== "all") where.is_active = is_active === "true";
   if (can_receive_zalo_campaign !== "all") where.can_receive_zalo_campaign = can_receive_zalo_campaign === "true";
@@ -135,6 +145,7 @@ module.exports = {
   update,
   findById,
   findByIds,
+  findByPhone,
   findByPhoneNormalized,
   list,
   parseTags,

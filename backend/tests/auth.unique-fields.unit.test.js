@@ -6,14 +6,14 @@ const userRepository = require("../src/repositories/user.repository");
 const AppError = require("../src/utils/appError");
 
 const originalFindByEmail = userRepository.findByEmail;
-const originalFindByPhone = userRepository.findByPhone;
+const originalFindByPhoneVariants = userRepository.findByPhoneVariants;
 const originalCreate = userRepository.create;
 const originalFindByIdWithRole = userRepository.findByIdWithRole;
 const originalCreateRoleIfMissing = userRepository.createRoleIfMissing;
 
 test.afterEach(() => {
   userRepository.findByEmail = originalFindByEmail;
-  userRepository.findByPhone = originalFindByPhone;
+  userRepository.findByPhoneVariants = originalFindByPhoneVariants;
   userRepository.create = originalCreate;
   userRepository.findByIdWithRole = originalFindByIdWithRole;
   userRepository.createRoleIfMissing = originalCreateRoleIfMissing;
@@ -45,8 +45,8 @@ test("registerRetail - throws error if email already exists", async () => {
 
 test("registerRetail - throws error if phone already exists", async () => {
   userRepository.findByEmail = async () => null;
-  userRepository.findByPhone = async (phone) => {
-    if (phone === "0987654321") {
+  userRepository.findByPhoneVariants = async (phones) => {
+    if (Array.isArray(phones) && phones.includes("0987654321")) {
       return { id: 1, email: "other@example.com" };
     }
     return null;
@@ -70,8 +70,8 @@ test("registerRetail - throws error if phone already exists", async () => {
 
 test("registerWholesale - throws error if phone already exists", async () => {
   userRepository.findByEmail = async () => null;
-  userRepository.findByPhone = async (phone) => {
-    if (phone === "0987654321") {
+  userRepository.findByPhoneVariants = async (phones) => {
+    if (Array.isArray(phones) && phones.includes("0987654321")) {
       return { id: 1, email: "other@example.com" };
     }
     return null;

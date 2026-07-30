@@ -1,0 +1,17 @@
+
+> techmall-ecommerce-backend@1.0.0 start
+> node src/server.js
+
+Khoi chay cac tac vu dong bo Pancake dinh ky...
+Server running on port 4000
+[ZALO] Access token expired or near expiry. Refreshing...
+[ZALO] ZNS Notification sent successfully: {
+  error: 0,
+  message: 'Success',
+  data: {
+    sent_time: '1785398917798',
+    sending_mode: '1',
+    quota: { remainingQuota: '19997', dailyQuota: '20000' },
+    msg_id: '40b8c99ec7b873e12aae'
+  }
+}

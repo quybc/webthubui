@@ -2,8 +2,8 @@ const express = require("express");
 const router = express.Router();
 const chatController = require("../controllers/chat.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
-const roleMiddleware = require("../middlewares/role.middleware");
-const { ROLES } = require("../utils/constants");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
 
 // POST /api/chat
 router.post("/chat", chatController.sendMessage);
@@ -12,7 +12,7 @@ router.post("/chat", chatController.sendMessage);
 router.get(
   "/admin/chatbot/config",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.CHATBOT_MANAGE),
   chatController.getGeminiKey
 );
 
@@ -20,7 +20,7 @@ router.get(
 router.post(
   "/admin/chatbot/config",
   authenticate,
-  roleMiddleware(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.CHATBOT_MANAGE),
   chatController.updateGeminiKey
 );
 

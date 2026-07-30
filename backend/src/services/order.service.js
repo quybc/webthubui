@@ -1,11 +1,70 @@
-const { sequelize } = require("../models");
+const { sequelize, SystemSetting } = require("../models");
 const orderRepository = require("../repositories/order.repository");
 const productRepository = require("../repositories/product.repository");
 const userRepository = require("../repositories/user.repository");
 const discountService = require("./discount.service");
 const AppError = require("../utils/appError");
-const { ROLES } = require("../utils/constants");
+const { ROLES, PERMISSIONS } = require("../utils/constants");
 const { resolvePrice } = require("./product.service");
+
+const hasPermission = (requester, permission) =>
+  requester?.isSuperAdmin ||
+  requester?.role === ROLES.ADMIN ||
+  (Array.isArray(requester?.permissions) && requester.permissions.includes(permission));
+
+const calculateShippingFee = async (subtotal, shippingAddress) => {
+  try {
+    const settings = await SystemSetting.findAll({
+      where: {
+        key: [
+          "shipping_rule_type",
+          "shipping_fee_flat",
+          "shipping_fee_inner",
+          "shipping_fee_outer",
+          "shipping_free_enabled",
+          "shipping_free_threshold",
+        ],
+      },
+    });
+
+    const config = {};
+    for (const s of settings) {
+      config[s.key] = s.value;
+    }
+
+    const ruleType = config.shipping_rule_type || "tiered";
+    const flatFee = Number(config.shipping_fee_flat || 30000);
+    const innerFee = Number(config.shipping_fee_inner || 20000);
+    const outerFee = Number(config.shipping_fee_outer || 35000);
+    const freeEnabled = config.shipping_free_enabled === "true";
+    const freeThreshold = Number(config.shipping_free_threshold || 500000);
+
+    if (freeEnabled && subtotal >= freeThreshold) {
+      return 0;
+    }
+
+    if (ruleType === "flat") {
+      return flatFee;
+    }
+
+    const addrNormalized = String(shippingAddress || "").toLowerCase();
+    const isInnerProvince =
+      addrNormalized.includes("hồ chí minh") ||
+      addrNormalized.includes("ho chi minh") ||
+      addrNormalized.includes("hcm") ||
+      addrNormalized.includes("sài gòn") ||
+      addrNormalized.includes("sai gon");
+
+    if (isInnerProvince) {
+      return innerFee;
+    }
+
+    return outerFee;
+  } catch (err) {
+    console.error("[SHIPPING] Error calculating shipping fee, falling back to 30000:", err);
+    return 30000;
+  }
+};
 
 const getCart = async (userId) => {
   await orderRepository.getOrCreateCart(userId);
@@ -17,6 +76,7 @@ const getCart = async (userId) => {
     items: (cart.CartItems || []).map((i) => ({
       id: i.id,
       product_id: i.product_id,
+      product_variant_id: i.product_variant_id || null,
       quantity: i.quantity,
       product: i.Product
         ? {
@@ -33,15 +93,21 @@ const getCart = async (userId) => {
 
 const addToCart = async (userId, payload) => {
   const product_id = Number(payload?.product_id);
+  const product_variant_id = payload?.product_variant_id ? Number(payload.product_variant_id) : null;
   const quantity = Number(payload?.quantity || 1);
   if (!product_id || quantity <= 0) throw new AppError("Invalid product_id or quantity", 400);
 
   const product = await productRepository.findById(product_id);
   if (!product || !product.is_active) throw new AppError("Product not found", 404);
+  if (product_variant_id) {
+    const { ProductVariant } = require("../models");
+    const variant = await ProductVariant.findOne({ where: { id: product_variant_id, product_id } });
+    if (!variant || !variant.is_active) throw new AppError("Product variant not found", 404);
+  }
 
   await sequelize.transaction(async (t) => {
     const cart = await orderRepository.getOrCreateCart(userId, { transaction: t });
-    await orderRepository.upsertCartItem(cart.id, product_id, quantity, t);
+    await orderRepository.upsertCartItem(cart.id, product_id, quantity, t, product_variant_id);
   });
 
   return getCart(userId);
@@ -49,6 +115,7 @@ const addToCart = async (userId, payload) => {
 
 const updateCartItem = async (userId, payload) => {
   const product_id = Number(payload?.product_id);
+  const product_variant_id = payload?.product_variant_id ? Number(payload.product_variant_id) : null;
   const quantity = Number(payload?.quantity);
   if (!product_id || !Number.isFinite(quantity) || quantity <= 0) {
     throw new AppError("Invalid product_id or quantity", 400);
@@ -56,7 +123,7 @@ const updateCartItem = async (userId, payload) => {
 
   await sequelize.transaction(async (t) => {
     const cart = await orderRepository.getOrCreateCart(userId, { transaction: t });
-    const updated = await orderRepository.updateCartItemQuantity(cart.id, product_id, quantity, t);
+    const updated = await orderRepository.updateCartItemQuantity(cart.id, product_id, quantity, t, product_variant_id);
     if (!updated) throw new AppError("Cart item not found", 404);
   });
 
@@ -65,11 +132,12 @@ const updateCartItem = async (userId, payload) => {
 
 const removeCartItem = async (userId, payload) => {
   const product_id = Number(payload?.product_id);
+  const product_variant_id = payload?.product_variant_id ? Number(payload.product_variant_id) : null;
   if (!product_id) throw new AppError("Invalid product_id", 400);
 
   await sequelize.transaction(async (t) => {
     const cart = await orderRepository.getOrCreateCart(userId, { transaction: t });
-    const removed = await orderRepository.removeCartItem(cart.id, product_id, t);
+    const removed = await orderRepository.removeCartItem(cart.id, product_id, t, product_variant_id);
     if (!removed) throw new AppError("Cart item not found", 404);
   });
 
@@ -81,10 +149,20 @@ const normalizeItems = (items) => {
   return items
     .map((it) => ({
       product_id: Number(it.product_id),
+      product_variant_id: it.product_variant_id ? Number(it.product_variant_id) : null,
       quantity: Number(it.quantity),
     }))
     .filter((it) => it.product_id && it.quantity > 0);
 };
+
+const estimateCustomerCode = (order) =>
+  String(
+    order?.User?.id ||
+      order?.user_id ||
+      order?.User?.Profile?.user_id ||
+      order?.User?.Profile?.phone ||
+      "",
+  );
 
 const createOrder = async (requester, payload) => {
   const userId = requester.id;
@@ -107,13 +185,19 @@ const createOrder = async (requester, payload) => {
         transaction: t,
       });
       const cartItems = cartWithItems?.CartItems || [];
-      items = cartItems.map((i) => ({ product_id: i.product_id, quantity: i.quantity }));
+      items = cartItems.map((i) => ({ product_id: i.product_id, product_variant_id: i.product_variant_id || null, quantity: i.quantity }));
       if (!items.length) throw new AppError("Cart is empty", 400);
     }
 
     const productIds = [...new Set(items.map((i) => i.product_id))];
     const products = await orderRepository.findProductsForUpdate(productIds, t);
     const map = new Map(products.map((p) => [p.id, p]));
+    const { ProductVariant } = require("../models");
+    const variantIds = [...new Set(items.map((i) => i.product_variant_id).filter(Boolean))];
+    const variants = variantIds.length
+      ? await ProductVariant.findAll({ where: { id: variantIds }, transaction: t, lock: t.LOCK.UPDATE })
+      : [];
+    const variantMap = new Map(variants.map((v) => [v.id, v]));
 
     let total = 0;
     const orderItemsPayload = [];
@@ -121,20 +205,31 @@ const createOrder = async (requester, payload) => {
     for (const item of items) {
       const product = map.get(item.product_id);
       if (!product || !product.is_active) throw new AppError("Product not found", 404);
-      if (product.stock < item.quantity) throw new AppError("Insufficient stock", 409);
+      const variant = item.product_variant_id ? variantMap.get(item.product_variant_id) : null;
+      if (item.product_variant_id && (!variant || variant.product_id !== product.id || !variant.is_active)) {
+        throw new AppError("Product variant not found", 404);
+      }
+      const availableStock = variant ? Number(variant.stock || 0) : Number(product.stock || 0);
+      if (availableStock < item.quantity) throw new AppError("Insufficient stock", 409);
 
-      const price_unit = resolvePrice(product, requester);
+      const price_unit = variant ? Number(variant.retail_price || 0) : resolvePrice(product, requester);
       const subtotal = Number(price_unit) * item.quantity;
       total += subtotal;
 
       orderItemsPayload.push({
         product_id: product.id,
+        product_variant_id: variant?.id || null,
+        sku_snapshot: variant?.sku || product.sku || null,
+        variant_snapshot: variant ? variant.option_values : null,
         quantity: item.quantity,
         price_unit,
         subtotal,
       });
 
-      await orderRepository.updateProductStock(product.id, product.stock - item.quantity, t);
+      if (variant) {
+        await variant.update({ stock: availableStock - item.quantity }, { transaction: t });
+      }
+      await orderRepository.updateProductStock(product.id, Math.max(0, Number(product.stock || 0) - item.quantity), t);
     }
 
     // Xử lý giảm giá
@@ -159,7 +254,8 @@ const createOrder = async (requester, payload) => {
       await discount.increment("usage_count", { by: 1, transaction: t });
     }
 
-    const final_total = total - discount_amount;
+    const shipping_fee = await calculateShippingFee(total, shipping_address);
+    const final_total = total - discount_amount + shipping_fee;
 
     const order = await orderRepository.createOrder(
       {
@@ -168,6 +264,7 @@ const createOrder = async (requester, payload) => {
         sub_total: total.toFixed(2),
         discount_amount: discount_amount.toFixed(2),
         discount_id: discount_id,
+        shipping_fee: shipping_fee.toFixed(2),
         total_amount: final_total.toFixed(2),
         shipping_address,
       },
@@ -202,7 +299,7 @@ const createOrder = async (requester, payload) => {
 };
 
 const listOrders = async (requester) => {
-  if (requester.role === ROLES.ADMIN) {
+  if (requester.role === ROLES.ADMIN || hasPermission(requester, PERMISSIONS.ORDERS_VIEW)) {
     return orderRepository.listOrdersForAdmin();
   }
   return orderRepository.listOrdersForUser(requester.id);
@@ -212,7 +309,7 @@ const getOrder = async (id, requester) => {
   const order = await orderRepository.findOrderById(id);
   if (!order) throw new AppError("Order not found", 404);
 
-  if (requester.role !== ROLES.ADMIN && order.user_id !== requester.id) {
+  if (requester.role !== ROLES.ADMIN && !hasPermission(requester, PERMISSIONS.ORDERS_VIEW) && order.user_id !== requester.id) {
     throw new AppError("Forbidden", 403);
   }
 
@@ -220,7 +317,7 @@ const getOrder = async (id, requester) => {
 };
 
 const updateOrderStatus = async (orderId, status, requester) => {
-  if (requester.role !== ROLES.ADMIN) throw new AppError("Forbidden", 403);
+  if (!hasPermission(requester, PERMISSIONS.ORDERS_MANAGE)) throw new AppError("Forbidden", 403);
   
   const order = await orderRepository.findOrderById(orderId);
   if (!order) throw new AppError("Order not found", 404);
@@ -232,9 +329,36 @@ const updateOrderStatus = async (orderId, status, requester) => {
 
   // Tính lại hạng VIP cho người dùng (chạy ngầm)
   const loyaltyService = require("./loyalty.service");
-  loyaltyService.recalculateUserLevel(order.user_id).catch(() => {});
   const customerMasterService = require("./customerMaster.service");
+  const zaloService = require("./zalo.service");
+  let loyaltySnapshot = null;
+  try {
+    loyaltySnapshot = await loyaltyService.recalculateUserLevel(order.user_id);
+  } catch (_err) {}
   customerMasterService.syncFromWebUserId(order.user_id).catch(() => {});
+
+  if (status === "completed") {
+    const updatedOrder = await orderRepository.findOrderById(orderId);
+    const zaloConfig = await zaloService.getZaloConfig();
+    const totalPoint = loyaltySnapshot
+      ? zaloService.calculatePoints(loyaltySnapshot.accumulatedSpending, zaloConfig)
+      : zaloService.calculatePoints(updatedOrder?.User?.Profile?.accumulated_spending || updatedOrder?.total_amount || 0, zaloConfig);
+
+    zaloService.sendDeliveryCompletedMessage({
+      source: "WEB",
+      source_event_key: `WEB:${orderId}:delivery_completed_points`,
+      order_code: orderId,
+      phone: updatedOrder?.User?.Profile?.phone,
+      customer_name: updatedOrder?.User?.Profile?.full_name || "Khach hang",
+      customer_code: estimateCustomerCode(updatedOrder),
+      order_date: new Date(updatedOrder?.updatedAt || updatedOrder?.createdAt || Date.now()).toLocaleDateString("vi-VN"),
+      price: Number(updatedOrder?.total_amount || 0),
+      total_point: totalPoint,
+      note: "Don hang da giao thanh cong.",
+    }).catch((err) => {
+      console.error("[ZALO] Failed to send delivery completed notification:", err);
+    });
+  }
 
   return { id: orderId, status };
 };

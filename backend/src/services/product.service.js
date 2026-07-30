@@ -28,6 +28,16 @@ const parseImages = (imagesText) => {
   }
 };
 
+const parseJsonArray = (value) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const parseBoolean = (value, fallback = false) => {
   if (value === undefined || value === null || value === "") return fallback;
   if (typeof value === "boolean") return value;
@@ -98,6 +108,19 @@ const toProductResponse = (product, requester) => {
     slug: product.slug || toSlug(product.name),
     sku: product.sku || null,
     variants: product.variants || null,
+    product_variants: Array.isArray(product.ProductVariants)
+      ? product.ProductVariants.map((variant) => ({
+          id: variant.id,
+          product_id: variant.product_id,
+          pancake_variation_id: variant.pancake_variation_id,
+          sku: variant.sku,
+          barcode: variant.barcode,
+          option_values: parseJsonArray(variant.option_values),
+          retail_price: Number(variant.retail_price || 0),
+          stock: Number(variant.stock || 0),
+          is_active: Boolean(variant.is_active),
+        }))
+      : [],
     description: product.description,
     content: product.content,
     brand_id: product.brand_id,

@@ -1,6 +1,17 @@
 const pancakeService = require("../services/pancake.service");
+const pancakeProductService = require("../services/pancakeProduct.service");
 const customerMasterService = require("../services/customerMaster.service");
 const { sendSuccess } = require("../utils/response");
+const { normalizeVietnamesePhone } = require("../utils/phone");
+
+const isDeliveryCompletedEvent = (event, data) => {
+  const eventText = String(event || "").toLowerCase();
+  const status = String(data?.status || data?.order_status || data?.delivery_status || "").toLowerCase();
+  return (
+    (eventText.includes("order") || eventText.includes("invoice") || eventText.includes("shipping")) &&
+    (eventText.includes("complete") || eventText.includes("deliver") || status === "completed" || status === "delivered")
+  );
+};
 
 /**
  * Lấy cấu hình Pancake hiện tại
@@ -33,6 +44,88 @@ const testConnection = async (req, res, next) => {
   try {
     const { shop_id, api_key, api_url } = req.body;
     const result = await pancakeService.testConnection(shop_id, api_key, api_url);
+    try {
+      const productResult = await pancakeProductService.testProductConnection({ shop_id, api_key, api_url });
+      result.products_ok = productResult.products_ok;
+      result.warehouses_ok = productResult.warehouses_ok;
+      result.product_total = productResult.product_total;
+      result.warehouse_count = productResult.warehouse_count;
+    } catch (_err) {
+      result.products_ok = false;
+      result.warehouses_ok = false;
+    }
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const listStagedProducts = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.listStagedProducts(req.query);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const startProductSync = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.startProductSync();
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getProductSyncTask = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.getProductSyncTask(req.params.taskId);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getActiveProductSyncTask = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.getActiveProductSyncTask();
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const approveProduct = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.approveProduct(req.params.id);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const bulkApproveProducts = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.bulkApproveProducts(req.body.ids || []);
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const listProductCategoryMappings = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.listCategoryMappings();
+    return sendSuccess(res, result, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const saveProductCategoryMappings = async (req, res, next) => {
+  try {
+    const result = await pancakeProductService.saveCategoryMappings(req.body.items || []);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -52,7 +145,9 @@ const previewCustomers = async (req, res, next) => {
     const source = req.query.source || req.body.source || "api";
     const start_date = req.query.start_date || req.body.start_date || "";
     const end_date = req.query.end_date || req.body.end_date || "";
-    const result = await pancakeService.previewCustomers(page, limit, search, sort_by, sort_order, source, start_date, end_date);
+    const approval_status = req.query.approval_status || req.body.approval_status || "all";
+    const is_active = req.query.is_active || req.body.is_active || "true";
+    const result = await pancakeService.previewCustomers(page, limit, search, sort_by, sort_order, source, start_date, end_date, is_active, approval_status);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -100,7 +195,7 @@ const startBackgroundSync = async (req, res, next) => {
 const getSyncStatus = async (req, res, next) => {
   try {
     const { taskId } = req.params;
-    const result = pancakeService.getSyncStatus(taskId);
+    const result = await pancakeService.getSyncStatus(taskId);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -109,7 +204,7 @@ const getSyncStatus = async (req, res, next) => {
 
 const getActiveTask = async (req, res, next) => {
   try {
-    const result = pancakeService.getActiveSyncTask();
+    const result = await pancakeService.getActiveSyncTask();
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -119,7 +214,7 @@ const getActiveTask = async (req, res, next) => {
 const pauseTask = async (req, res, next) => {
   try {
     const { taskId } = req.params;
-    const result = pancakeService.pauseSyncTask(taskId);
+    const result = await pancakeService.pauseSyncTask(taskId);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -129,7 +224,7 @@ const pauseTask = async (req, res, next) => {
 const resumeTask = async (req, res, next) => {
   try {
     const { taskId } = req.params;
-    const result = pancakeService.resumeSyncTask(taskId);
+    const result = await pancakeService.resumeSyncTask(taskId);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -139,7 +234,7 @@ const resumeTask = async (req, res, next) => {
 const cancelTask = async (req, res, next) => {
   try {
     const { taskId } = req.params;
-    const result = pancakeService.cancelSyncTask(taskId);
+    const result = await pancakeService.cancelSyncTask(taskId);
     return sendSuccess(res, result, "success", 200);
   } catch (err) {
     return next(err);
@@ -160,6 +255,10 @@ const handleWebhook = async (req, res, next) => {
 
       if (rawPhone) {
         const phone = String(rawPhone).trim();
+        const phoneNormalized = normalizeVietnamesePhone(phone);
+        if (!phoneNormalized) {
+          return sendSuccess(res, { received: true, skipped: true }, "Webhook da nhan nhung so dien thoai khong hop le", 200);
+        }
         const fullName = String(data.name || data.full_name || "").trim();
         const email = String(data.email || "").trim();
         const pancakeCustomerId = String(data.id || "").trim();
@@ -169,12 +268,14 @@ const handleWebhook = async (req, res, next) => {
         const customerInsertedAt = data.inserted_at || null;
 
         const pancakeCustomerRepository = require("../repositories/pancakeCustomer.repository");
-        const existing = await pancakeCustomerRepository.findByPhone(phone);
+        const existing = await pancakeCustomerRepository.findByPhoneNormalized(phoneNormalized);
         
         if (existing) {
           await pancakeCustomerRepository.update(existing.id, {
             pancake_customer_id: pancakeCustomerId,
             full_name: fullName,
+            phone,
+            phone_normalized: phoneNormalized,
             email: email || null,
             sync_at: new Date(),
             order_count: orderCount,
@@ -187,6 +288,7 @@ const handleWebhook = async (req, res, next) => {
             pancake_customer_id: pancakeCustomerId,
             full_name: fullName,
             phone: phone,
+            phone_normalized: phoneNormalized,
             email: email || null,
             source: "PANCAKE",
             sync_at: new Date(),
@@ -195,6 +297,7 @@ const handleWebhook = async (req, res, next) => {
             last_order_at: lastOrderAt,
             inserted_at: customerInsertedAt,
             is_approved: true,
+            sync_status: "merged",
             is_active: true,
           });
         }
@@ -213,9 +316,33 @@ const handleWebhook = async (req, res, next) => {
         // recalculate VIP
         const userRepo = require("../repositories/user.repository");
         const webUser = await userRepo.findByPhone(phone);
+        let loyaltySnapshot = null;
         if (webUser) {
           const loyaltyService = require("../services/loyalty.service");
-          await loyaltyService.recalculateUserLevel(webUser.id).catch(() => {});
+          loyaltySnapshot = await loyaltyService.recalculateUserLevel(webUser.id).catch(() => null);
+        }
+
+        if (isDeliveryCompletedEvent(event, data)) {
+          const zaloService = require("../services/zalo.service");
+          const zaloConfig = await zaloService.getZaloConfig();
+          const totalPoint = loyaltySnapshot
+            ? zaloService.calculatePoints(loyaltySnapshot.accumulatedSpending, zaloConfig)
+            : zaloService.calculatePoints(purchasedAmount, zaloConfig);
+
+          await zaloService.sendDeliveryCompletedMessage({
+            source: "PANCAKE",
+            source_event_key: `PANCAKE:${event || "completed"}:${String(data.order_id || data.bill_id || data.id || phone)}`,
+            order_code: String(data.order_id || data.bill_id || data.code || data.id || ""),
+            phone,
+            customer_name: fullName || "Khach hang",
+            customer_code: String(webUser?.id || pancakeCustomerId || phone),
+            order_date: new Date(data.updated_at || data.completed_at || data.created_at || Date.now()).toLocaleDateString("vi-VN"),
+            price: Number(data.total_amount || data.total_price || data.final_price || purchasedAmount || 0),
+            total_point: totalPoint,
+            note: "Don tu Pancake da giao thanh cong.",
+          }).catch((err) => {
+            console.error("[ZALO] Failed to send Pancake delivery completed notification:", err);
+          });
         }
       }
     }
@@ -230,6 +357,14 @@ module.exports = {
   getConfig,
   saveConfig,
   testConnection,
+  listStagedProducts,
+  startProductSync,
+  getProductSyncTask,
+  getActiveProductSyncTask,
+  approveProduct,
+  bulkApproveProducts,
+  listProductCategoryMappings,
+  saveProductCategoryMappings,
   previewCustomers,
   syncSelectedCustomers,
   syncCustomers,

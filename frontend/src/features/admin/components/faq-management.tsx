@@ -9,7 +9,13 @@ import type { AdminFAQ } from "../types/admin.types";
 /**
  * FAQ Management Tab - Quản lý câu hỏi gợi ý Chatbot cho Admin
  */
-export default function FaqManagement() {
+export default function FaqManagement({
+  canManageFaqs = true,
+  canManageChatbot = true,
+}: {
+  canManageFaqs?: boolean;
+  canManageChatbot?: boolean;
+}) {
   const qc = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFaq, setEditingFaq] = useState<AdminFAQ | null>(null);
@@ -23,6 +29,7 @@ export default function FaqManagement() {
   const { data: configData, isLoading: isLoadingConfig } = useQuery({
     queryKey: ["admin-chatbot-config"],
     queryFn: getAdminChatbotKey,
+    enabled: canManageChatbot,
   });
 
   const updateKeyMutation = useMutation({
@@ -83,7 +90,7 @@ export default function FaqManagement() {
   return (
     <article className="space-y-6 rounded-2xl border border-[#dbe7e4] bg-white p-5 shadow-sm">
       {/* Cấu hình Gemini API Key */}
-      <div className="rounded-xl border border-dashed border-[#dbe7e4] bg-[#edf4f2]/40 p-4 space-y-3">
+      {canManageChatbot ? <div className="rounded-xl border border-dashed border-[#dbe7e4] bg-[#edf4f2]/40 p-4 space-y-3">
         <h3 className="text-sm font-bold text-[#1e2f2a]">Cấu hình Gemini API Key (Chatbot)</h3>
         <p className="text-xs text-[#4b635c]">
           Khi Key hết hạn hoặc lỗi, bạn hãy nhập Key mới vào đây để kích hoạt lại Chatbot.
@@ -109,7 +116,7 @@ export default function FaqManagement() {
         {isSuccessMessage && (
           <p className="text-xs font-semibold text-green-600">✓ Cập nhật Gemini API Key thành công!</p>
         )}
-      </div>
+      </div> : null}
 
       <hr className="border-t border-[#edf2f7]" />
 

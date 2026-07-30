@@ -50,6 +50,11 @@ const sendCampaign = async ({ name, binding_code, customer_ids, filters, runtime
     throw new AppError("Template binding không tồn tại hoặc đã bị tắt", 400);
   }
 
+  const config = await zaloService.getZaloConfig();
+  if (config.ZALO_MODE_DEVELOPMENT === "true" && !dry_run) {
+    throw new AppError("Dang khoa production: hay tat Dev/Test mode truoc khi gui campaign that.", 400);
+  }
+
   const targets = await resolveTargets({ customer_ids, filters });
   const eligibleTargets = targets.filter(validateRecipient);
 

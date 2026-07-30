@@ -1,7 +1,9 @@
 const pancakeConfigRepository = require("../repositories/pancakeConfig.repository");
 const pancakeCustomerRepository = require("../repositories/pancakeCustomer.repository");
+const pancakeSyncTaskRepository = require("../repositories/pancakeSyncTask.repository");
 const customerMasterService = require("./customerMaster.service");
 const AppError = require("../utils/appError");
+const { normalizeVietnamesePhone } = require("../utils/phone");
 
 /**
  * Hàm parse an toàn ngày tháng từ Pancake API (hỗ trợ cả Unix timestamp giây, miligiây và chuỗi ISO)
@@ -24,31 +26,115 @@ const parsePancakeDate = (dateVal) => {
   return parsedDate;
 };
 
-const formatPreviewDbRecord = (customer) => ({
+const extractCustomerIdentity = (customerData = {}) => {
+  let rawPhone = customerData.phone || customerData.phone_number || "";
+  if (!rawPhone && Array.isArray(customerData.shop_customer_addresses) && customerData.shop_customer_addresses.length > 0) {
+    const addr = customerData.shop_customer_addresses.find((item) => item.phone_number);
+    if (addr) rawPhone = addr.phone_number;
+  }
+
+  let rawName = customerData.name || customerData.full_name || "";
+  if (!rawName && Array.isArray(customerData.shop_customer_addresses) && customerData.shop_customer_addresses.length > 0) {
+    const addr = customerData.shop_customer_addresses.find((item) => item.full_name);
+    if (addr) rawName = addr.full_name;
+  }
+
+  let rawEmail = customerData.email || "";
+  if (!rawEmail && Array.isArray(customerData.shop_customer_addresses) && customerData.shop_customer_addresses.length > 0) {
+    const addr = customerData.shop_customer_addresses.find((item) => item.email);
+    if (addr) rawEmail = addr.email;
+  }
+
+  const phone = String(rawPhone || "").trim() || null;
+  return {
+    pancake_customer_id: String(customerData.id || customerData.pancake_customer_id || "").trim() || null,
+    full_name: String(rawName || "").trim() || null,
+    phone,
+    phone_normalized: normalizeVietnamesePhone(phone),
+    email: String(rawEmail || "").trim() || null,
+    order_count: Number(customerData.order_count) || 0,
+    purchased_amount: Number(customerData.purchased_amount) || 0,
+    last_order_at: customerData.last_order_at ? parsePancakeDate(customerData.last_order_at) : null,
+    inserted_at: customerData.inserted_at ? parsePancakeDate(customerData.inserted_at) : null,
+  };
+};
+
+const buildPreviewRecord = (customer, dbRecord = null, extra = {}) => ({
   pancake_customer_id: customer.pancake_customer_id || "",
   full_name: customer.full_name || "",
-  phone: customer.phone,
+  phone: customer.phone || "",
+  phone_normalized: customer.phone_normalized || "",
   email: customer.email || "",
   order_count: Number(customer.order_count) || 0,
   purchased_amount: Number(customer.purchased_amount) || 0,
   last_order_at: customer.last_order_at || null,
-  inserted_at: customer.imported_at || null,
-  is_existing: true,
-  is_approved: true,
-  source: customer.source,
-  has_web_account: Boolean(customer.has_web_account),
-  db_record: {
-    id: customer.id,
-    pancake_customer_id: customer.pancake_customer_id || "",
-    full_name: customer.full_name || "",
-    email: customer.email || "",
-    order_count: Number(customer.order_count) || 0,
-    purchased_amount: Number(customer.purchased_amount) || 0,
-    last_order_at: customer.last_order_at || null,
-    inserted_at: customer.imported_at || null,
-    sync_at: customer.last_sync_at || null,
-    is_approved: true,
-  },
+  inserted_at: customer.inserted_at || null,
+  is_existing: Boolean(dbRecord),
+  is_approved: Boolean(dbRecord?.is_approved),
+  sync_status: dbRecord?.sync_status || extra.sync_status || "draft",
+  sync_note: dbRecord?.sync_note || extra.sync_note || null,
+  source: "PANCAKE",
+  db_record: dbRecord
+    ? {
+        id: dbRecord.id,
+        pancake_customer_id: dbRecord.pancake_customer_id || "",
+        full_name: dbRecord.full_name || "",
+        email: dbRecord.email || "",
+        phone: dbRecord.phone || "",
+        phone_normalized: dbRecord.phone_normalized || "",
+        order_count: Number(dbRecord.order_count) || 0,
+        purchased_amount: Number(dbRecord.purchased_amount) || 0,
+        last_order_at: dbRecord.last_order_at || null,
+        inserted_at: dbRecord.inserted_at || null,
+        sync_at: dbRecord.sync_at || null,
+        is_approved: Boolean(dbRecord.is_approved),
+        sync_status: dbRecord.sync_status || "draft",
+        sync_note: dbRecord.sync_note || null,
+      }
+    : null,
+});
+
+const formatPreviewDbRecord = (customer) =>
+  buildPreviewRecord(
+    {
+      pancake_customer_id: customer.pancake_customer_id || "",
+      full_name: customer.full_name || "",
+      phone: customer.phone || "",
+      phone_normalized: customer.phone_normalized || "",
+      email: customer.email || "",
+      order_count: Number(customer.order_count) || 0,
+      purchased_amount: Number(customer.purchased_amount) || 0,
+      last_order_at: customer.last_order_at || null,
+      inserted_at: customer.inserted_at || null,
+    },
+    customer,
+  );
+
+const emptySyncStats = () => ({
+  processed: 0,
+  inserted: 0,
+  updated: 0,
+  skipped: 0,
+  valid_phone_count: 0,
+  invalid_phone_count: 0,
+  duplicate_phone_count: 0,
+  staged_count: 0,
+  approved_count: 0,
+  merged_count: 0,
+  errors: [],
+});
+
+const summarizeTask = (task) => ({
+  processed: Number(task.processed || 0),
+  inserted: Number(task.inserted || 0),
+  updated: Number(task.updated || 0),
+  skipped: Number(task.skipped || 0),
+  valid_phone_count: Number(task.valid_phone_count || 0),
+  invalid_phone_count: Number(task.invalid_phone_count || 0),
+  duplicate_phone_count: Number(task.duplicate_phone_count || 0),
+  staged_count: Number(task.staged_count || 0),
+  approved_count: Number(task.approved_count || 0),
+  merged_count: Number(task.merged_count || 0),
 });
 
 const syncCustomerMasterMirror = async ({
@@ -74,6 +160,180 @@ const syncCustomerMasterMirror = async ({
     inserted_at,
     is_active,
   });
+};
+
+const fetchPancakeCustomersPage = async ({ shopId, apiKey, apiUrl, page, limit = 30, search = "" }) => {
+  let url = `${apiUrl}/shops/${shopId}/customers?api_key=${apiKey}&page=${page}&limit=${limit}`;
+  if (search && String(search).trim()) {
+    url += `&search=${encodeURIComponent(String(search).trim())}`;
+  }
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    let errorMsg = `Pancake API trả về mã lỗi HTTP ${response.status}`;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed && parsed.message) {
+        errorMsg = parsed.message;
+      }
+    } catch (_err) {}
+    throw new Error(errorMsg);
+  }
+
+  const result = await response.json();
+  if (result && result.success === false) {
+    throw new Error(result.message || "Pancake API báo lỗi");
+  }
+
+  const customers = result.customers || result.data || [];
+  const totalEntries = Number(result.total_entries || result.count || result.total || result.total_count) || 0;
+  const totalPages = Number(result.total_pages) || Math.ceil(totalEntries / limit) || page;
+
+  return {
+    customers: Array.isArray(customers) ? customers : [],
+    totalEntries,
+    totalPages,
+  };
+};
+
+const stagePreparedCustomers = async (preparedCustomers, options = {}) => {
+  const {
+    approve = false,
+    mirrorApproved = false,
+    preserveApproval = true,
+  } = options;
+
+  const stats = emptySyncStats();
+  if (!Array.isArray(preparedCustomers) || preparedCustomers.length === 0) {
+    return stats;
+  }
+
+  const normalizedPhones = preparedCustomers.map((item) => item.phone_normalized).filter(Boolean);
+  const pancakeIds = preparedCustomers.map((item) => item.pancake_customer_id).filter(Boolean);
+  const existingRows = await pancakeCustomerRepository.findByPhoneNormalizeds(normalizedPhones);
+  const existingByIdRows = await pancakeCustomerRepository.findByPancakeCustomerIds(pancakeIds);
+  const existingByNormalized = new Map(existingRows.map((row) => [row.phone_normalized, row]));
+  const existingByPancakeId = new Map(existingByIdRows.map((row) => [row.pancake_customer_id, row]));
+  const batchPhoneCounts = new Map();
+
+  preparedCustomers.forEach((item) => {
+    if (item.phone_normalized) {
+      batchPhoneCounts.set(item.phone_normalized, (batchPhoneCounts.get(item.phone_normalized) || 0) + 1);
+    }
+  });
+
+  for (const item of preparedCustomers) {
+    const duplicateInBatch = item.phone_normalized ? (batchPhoneCounts.get(item.phone_normalized) || 0) > 1 : false;
+    const existing =
+      (item.phone_normalized ? existingByNormalized.get(item.phone_normalized) : null) ||
+      (item.pancake_customer_id ? existingByPancakeId.get(item.pancake_customer_id) : null) ||
+      null;
+
+    let syncStatus = "draft";
+    let syncNote = null;
+    let shouldMirror = false;
+
+    if (!item.phone_normalized) {
+      if (existing?.is_approved && preserveApproval) {
+        syncStatus = existing.sync_status === "merged" ? "merged" : "approved";
+        syncNote = existing.sync_note || null;
+      } else {
+        syncStatus = "invalid_phone";
+        syncNote = "Khach hang Pancake khong co so dien thoai hop le";
+        stats.invalid_phone_count++;
+        stats.skipped++;
+      }
+    } else if (duplicateInBatch) {
+      if (existing?.is_approved && preserveApproval) {
+        syncStatus = existing.sync_status === "merged" ? "merged" : "approved";
+        syncNote = existing.sync_note || null;
+      } else {
+        syncStatus = "duplicate_candidate";
+        syncNote = "Trung so dien thoai trong batch Pancake";
+        stats.duplicate_phone_count++;
+        stats.skipped++;
+      }
+    } else {
+      stats.valid_phone_count++;
+      if (approve) {
+        syncStatus = "approved";
+        shouldMirror = mirrorApproved;
+        stats.approved_count++;
+      } else if (existing?.is_approved && preserveApproval) {
+        syncStatus = existing.sync_status === "merged" ? "merged" : "approved";
+      } else {
+        syncStatus = "draft";
+      }
+    }
+
+    const payload = {
+      pancake_customer_id: item.pancake_customer_id,
+      full_name: item.full_name,
+      phone: item.phone,
+      phone_normalized: item.phone_normalized || null,
+      email: item.email,
+      source: "PANCAKE",
+      sync_at: new Date(),
+      order_count: item.order_count,
+      purchased_amount: item.purchased_amount,
+      last_order_at: item.last_order_at,
+      inserted_at: item.inserted_at,
+      is_approved: syncStatus === "approved" || syncStatus === "merged",
+      sync_status: syncStatus,
+      sync_note: syncNote,
+      is_active: true,
+    };
+
+    let row = null;
+    if (existing) {
+      row = await pancakeCustomerRepository.update(existing.id, payload);
+      stats.updated++;
+    } else {
+      row = await pancakeCustomerRepository.create(payload);
+      stats.inserted++;
+    }
+
+    stats.processed++;
+    if (syncStatus === "draft") {
+      stats.staged_count++;
+    }
+
+    if (shouldMirror && item.phone_normalized) {
+      await syncCustomerMasterMirror({
+        pancake_customer_id: item.pancake_customer_id,
+        full_name: item.full_name,
+        phone: item.phone,
+        email: item.email,
+        order_count: item.order_count,
+        purchased_amount: item.purchased_amount,
+        last_order_at: item.last_order_at,
+        inserted_at: item.inserted_at,
+        is_active: true,
+      });
+      row = await pancakeCustomerRepository.update(row.id, {
+        sync_status: "merged",
+        is_approved: true,
+        sync_note: null,
+      });
+      stats.merged_count++;
+    }
+
+    if (row?.phone_normalized) {
+      existingByNormalized.set(row.phone_normalized, row);
+    }
+    if (row?.pancake_customer_id) {
+      existingByPancakeId.set(row.pancake_customer_id, row);
+    }
+  }
+
+  return stats;
 };
 
 /**
@@ -1178,20 +1438,462 @@ const initIntervalJobs = () => {
   }, 24 * 3600 * 1000);
 };
 
+const activeBackgroundRunners = new Set();
+
+const previewCustomersV2 = async (page = 1, limit = 20, search = "", sort_by = "", sort_order = "desc", source = "api", start_date = "", end_date = "", is_active = "true", approval_status = "all") => {
+  if (source === "db") {
+    const result = await pancakeCustomerRepository.listCustomers({
+      page,
+      limit,
+      search,
+      sort_by,
+      sort_order,
+      start_date,
+      end_date,
+      is_active,
+      approval_status,
+    });
+    const stats = await pancakeCustomerRepository.getStats();
+    return {
+      customers: result.rows.map(formatPreviewDbRecord),
+      page: result.page,
+      limit: result.limit,
+      has_more: result.page < Math.max(1, Math.ceil(result.count / result.limit)),
+      totalSyncedInDb: stats.totalSynced,
+      total: result.count,
+      total_pages: Math.max(1, Math.ceil(result.count / result.limit)),
+      ...stats,
+      preview_scope: "database",
+    };
+  }
+
+  const config = await pancakeConfigRepository.getConfig();
+  if (!config || !config.shop_id || !config.api_key) {
+    throw new AppError("Pancake chua duoc cau hinh. Vui long cau hinh truoc khi xem truoc danh sach.", 400);
+  }
+
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
+  const { customers, totalEntries, totalPages } = await fetchPancakeCustomersPage({
+    shopId: config.shop_id,
+    apiKey: config.api_key,
+    apiUrl: config.api_url.trim().replace(/\/+$/, ""),
+    page: safePage,
+    limit: safeLimit,
+    search,
+  });
+
+  const prepared = customers
+    .map(extractCustomerIdentity)
+    .filter((item) => {
+      if (start_date && end_date && item.inserted_at) {
+        const start = new Date(`${start_date}T00:00:00.000Z`);
+        const end = new Date(`${end_date}T23:59:59.999Z`);
+        return item.inserted_at >= start && item.inserted_at <= end;
+      }
+      return true;
+    });
+
+  const existingRows = await pancakeCustomerRepository.findByPhoneNormalizeds(prepared.map((item) => item.phone_normalized).filter(Boolean));
+  const existingByNormalized = new Map(existingRows.map((row) => [row.phone_normalized, row]));
+  const phoneCounts = new Map();
+  prepared.forEach((item) => {
+    if (item.phone_normalized) {
+      phoneCounts.set(item.phone_normalized, (phoneCounts.get(item.phone_normalized) || 0) + 1);
+    }
+  });
+
+  const stats = emptySyncStats();
+  const previewList = prepared.map((item) => {
+    const duplicateInBatch = item.phone_normalized ? (phoneCounts.get(item.phone_normalized) || 0) > 1 : false;
+    const existing = item.phone_normalized ? existingByNormalized.get(item.phone_normalized) || null : null;
+    if (!item.phone_normalized) stats.invalid_phone_count++;
+    else if (duplicateInBatch) stats.duplicate_phone_count++;
+    else stats.valid_phone_count++;
+
+    return buildPreviewRecord(item, existing, {
+      sync_status: !item.phone_normalized ? "invalid_phone" : duplicateInBatch ? "duplicate_candidate" : existing?.sync_status || "draft",
+      sync_note: !item.phone_normalized
+        ? "Khach hang Pancake khong co so dien thoai hop le"
+        : duplicateInBatch
+          ? "Trung so dien thoai trong trang preview hien tai"
+          : null,
+    });
+  });
+
+  const dbStats = await pancakeCustomerRepository.getStats();
+  return {
+    customers: previewList,
+    page: safePage,
+    limit: safeLimit,
+    has_more: safePage < totalPages,
+    totalSyncedInDb: dbStats.totalSynced,
+    total: totalEntries || previewList.length,
+    total_pages: totalPages || 1,
+    ...stats,
+    preview_scope: "api_page_sample",
+  };
+};
+
+const syncSelectedCustomersV2 = async (selectedCustomers) => {
+  if (!Array.isArray(selectedCustomers) || selectedCustomers.length === 0) {
+    throw new AppError("Danh sach khach hang dong bo trong", 400);
+  }
+  const prepared = selectedCustomers.map(extractCustomerIdentity);
+  const stats = await stagePreparedCustomers(prepared, {
+    approve: true,
+    mirrorApproved: true,
+    preserveApproval: true,
+  });
+  const totals = await pancakeCustomerRepository.getStats();
+  return {
+    success: true,
+    ...stats,
+    totalSynced: totals.totalSynced,
+    has_more: false,
+  };
+};
+
+const mergeSyncStats = (base, next) => ({
+  processed: base.processed + next.processed,
+  inserted: base.inserted + next.inserted,
+  updated: base.updated + next.updated,
+  skipped: base.skipped + next.skipped,
+  valid_phone_count: base.valid_phone_count + next.valid_phone_count,
+  invalid_phone_count: base.invalid_phone_count + next.invalid_phone_count,
+  duplicate_phone_count: base.duplicate_phone_count + next.duplicate_phone_count,
+  staged_count: base.staged_count + next.staged_count,
+  approved_count: base.approved_count + next.approved_count,
+  merged_count: base.merged_count + next.merged_count,
+  errors: [...base.errors, ...next.errors],
+});
+
+const stageApiPage = async ({ config, page, limit = 30, search = "", start_date = "", end_date = "" }) => {
+  const { customers, totalEntries, totalPages } = await fetchPancakeCustomersPage({
+    shopId: config.shop_id,
+    apiKey: config.api_key,
+    apiUrl: config.api_url.trim().replace(/\/+$/, ""),
+    page,
+    limit,
+    search,
+  });
+  const prepared = customers
+    .map(extractCustomerIdentity)
+    .filter((item) => {
+      if (start_date && end_date && item.inserted_at) {
+        const start = new Date(`${start_date}T00:00:00.000Z`);
+        const end = new Date(`${end_date}T23:59:59.999Z`);
+        return item.inserted_at >= start && item.inserted_at <= end;
+      }
+      return true;
+    });
+  const filteredOutCount = Math.max(0, customers.length - prepared.length);
+  const stats = await stagePreparedCustomers(prepared, {
+    approve: false,
+    mirrorApproved: false,
+    preserveApproval: true,
+  });
+  stats.skipped += filteredOutCount;
+  return {
+    customers,
+    totalEntries,
+    totalPages,
+    stats,
+  };
+};
+
+const syncCustomersV2 = async (targetPage = null, start_date = "", end_date = "") => {
+  const config = await pancakeConfigRepository.getConfig();
+  if (!config || !config.shop_id || !config.api_key) {
+    throw new AppError("Pancake chua duoc cau hinh. Vui long cau hinh truoc khi dong bo.", 400);
+  }
+  let page = targetPage ? Number(targetPage) : 1;
+  let totalPages = page;
+  let hasMore = true;
+  let aggregate = emptySyncStats();
+  while (hasMore) {
+    const { customers, totalPages: fetchedTotalPages, stats } = await stageApiPage({
+      config,
+      page,
+      limit: 30,
+      start_date,
+      end_date,
+    });
+    totalPages = fetchedTotalPages;
+    aggregate = mergeSyncStats(aggregate, stats);
+    if (targetPage !== null) {
+      hasMore = false;
+    } else if (!customers.length || page >= totalPages) {
+      hasMore = false;
+    } else {
+      page += 1;
+    }
+  }
+  const totals = await pancakeCustomerRepository.getStats();
+  return {
+    success: true,
+    ...aggregate,
+    totalSynced: totals.totalSynced,
+    has_more: targetPage !== null ? Number(targetPage) < totalPages : false,
+  };
+};
+
+const buildTaskResponse = (task) => ({
+  taskId: task.task_id,
+  id: task.task_id,
+  status: task.status,
+  total_pages: Number(task.total_pages || 0),
+  current_page: Number(task.current_page || 0),
+  processed: Number(task.processed || 0),
+  inserted: Number(task.inserted || 0),
+  updated: Number(task.updated || 0),
+  skipped: Number(task.skipped || 0),
+  valid_phone_count: Number(task.valid_phone_count || 0),
+  invalid_phone_count: Number(task.invalid_phone_count || 0),
+  duplicate_phone_count: Number(task.duplicate_phone_count || 0),
+  staged_count: Number(task.staged_count || 0),
+  approved_count: Number(task.approved_count || 0),
+  merged_count: Number(task.merged_count || 0),
+  has_more: Boolean(task.has_more),
+  errors: Array.isArray(task.error_log) ? task.error_log : [],
+  last_checkpoint_at: task.last_checkpoint_at || null,
+});
+
+const runBackgroundSyncV2 = async (taskId) => {
+  if (activeBackgroundRunners.has(taskId)) return;
+  activeBackgroundRunners.add(taskId);
+  try {
+    const config = await pancakeConfigRepository.getConfig();
+    if (!config || !config.shop_id || !config.api_key) {
+      throw new Error("Pancake chua duoc cau hinh.");
+    }
+    let task = await pancakeSyncTaskRepository.findByTaskId(taskId);
+    if (!task) return;
+    let page = Math.max(1, Number(task.current_page || 0) + 1);
+    let limitDate = null;
+    if (task.filter_months && task.filter_months !== "all") {
+      limitDate = new Date();
+      limitDate.setMonth(limitDate.getMonth() - (Number(task.filter_months) || 12));
+    }
+    while (true) {
+      task = await pancakeSyncTaskRepository.findByTaskId(taskId);
+      if (!task) break;
+      if (task.status === "paused" || task.status === "failed" || task.status === "completed") break;
+      const { customers, totalPages } = await fetchPancakeCustomersPage({
+        shopId: config.shop_id,
+        apiKey: config.api_key,
+        apiUrl: config.api_url.trim().replace(/\/+$/, ""),
+        page,
+        limit: 30,
+      });
+      const prepared = customers
+        .map(extractCustomerIdentity)
+        .filter((item) => {
+          if (!limitDate) return true;
+          const latestActivity = item.last_order_at || item.inserted_at;
+          return latestActivity && latestActivity >= limitDate;
+        });
+      const stats = await stagePreparedCustomers(prepared, {
+        approve: false,
+        mirrorApproved: false,
+        preserveApproval: true,
+      });
+      stats.skipped += Math.max(0, customers.length - prepared.length);
+      await pancakeSyncTaskRepository.updateByTaskId(taskId, {
+        status: "running",
+        current_page: page,
+        total_pages: totalPages,
+        processed: Number(task.processed || 0) + stats.processed,
+        inserted: Number(task.inserted || 0) + stats.inserted,
+        updated: Number(task.updated || 0) + stats.updated,
+        skipped: Number(task.skipped || 0) + stats.skipped,
+        valid_phone_count: Number(task.valid_phone_count || 0) + stats.valid_phone_count,
+        invalid_phone_count: Number(task.invalid_phone_count || 0) + stats.invalid_phone_count,
+        duplicate_phone_count: Number(task.duplicate_phone_count || 0) + stats.duplicate_phone_count,
+        staged_count: Number(task.staged_count || 0) + stats.staged_count,
+        approved_count: Number(task.approved_count || 0) + stats.approved_count,
+        merged_count: Number(task.merged_count || 0) + stats.merged_count,
+        has_more: page < totalPages,
+        last_checkpoint_at: new Date(),
+        error_log: [...(Array.isArray(task.error_log) ? task.error_log : []), ...stats.errors],
+      });
+      if (!customers.length || page >= totalPages) break;
+      page += 1;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    task = await pancakeSyncTaskRepository.findByTaskId(taskId);
+    if (task && task.status === "running") {
+      await pancakeSyncTaskRepository.updateByTaskId(taskId, {
+        status: "completed",
+        has_more: false,
+        last_checkpoint_at: new Date(),
+      });
+    }
+  } catch (err) {
+    const task = await pancakeSyncTaskRepository.findByTaskId(taskId);
+    await pancakeSyncTaskRepository.updateByTaskId(taskId, {
+      status: "failed",
+      has_more: false,
+      error_log: [...(Array.isArray(task?.error_log) ? task.error_log : []), err.message],
+      last_checkpoint_at: new Date(),
+    }).catch(() => {});
+  } finally {
+    activeBackgroundRunners.delete(taskId);
+  }
+};
+
+const startBackgroundSyncV2 = async (months) => {
+  const config = await pancakeConfigRepository.getConfig();
+  if (!config || !config.shop_id || !config.api_key) {
+    throw new AppError("Pancake chua duoc cau hinh. Vui long cau hinh truoc khi dong bo.", 400);
+  }
+  const activeTask = await pancakeSyncTaskRepository.findLatestActive();
+  if (activeTask) {
+    return { task_id: activeTask.task_id };
+  }
+  const taskId = generateTaskId();
+  await pancakeSyncTaskRepository.create({
+    task_id: taskId,
+    status: "running",
+    filter_months: months || "12",
+    current_page: 0,
+    total_pages: 0,
+    processed: 0,
+    inserted: 0,
+    updated: 0,
+    skipped: 0,
+    valid_phone_count: 0,
+    invalid_phone_count: 0,
+    duplicate_phone_count: 0,
+    staged_count: 0,
+    approved_count: 0,
+    merged_count: 0,
+    has_more: true,
+    summary_stats: {},
+    error_log: [],
+  });
+  runBackgroundSyncV2(taskId).catch(() => {});
+  return { task_id: taskId };
+};
+
+const getSyncStatusV2 = async (taskId) => {
+  const task = await pancakeSyncTaskRepository.findByTaskId(taskId);
+  if (!task) throw new AppError("Khong tim thay tac vu dong bo", 404);
+  return buildTaskResponse(task);
+};
+
+const getActiveSyncTaskV2 = async () => {
+  const task = await pancakeSyncTaskRepository.findLatestActive();
+  return task ? buildTaskResponse(task) : null;
+};
+
+const pauseSyncTaskV2 = async (taskId) => {
+  const task = await pancakeSyncTaskRepository.updateByTaskId(taskId, { status: "paused", last_checkpoint_at: new Date() });
+  if (!task) throw new AppError("Khong tim thay tac vu dong bo", 404);
+  return buildTaskResponse(task);
+};
+
+const resumeSyncTaskV2 = async (taskId) => {
+  const task = await pancakeSyncTaskRepository.updateByTaskId(taskId, { status: "running", has_more: true, last_checkpoint_at: new Date() });
+  if (!task) throw new AppError("Khong tim thay tac vu dong bo", 404);
+  runBackgroundSyncV2(taskId).catch(() => {});
+  return buildTaskResponse(task);
+};
+
+const cancelSyncTaskV2 = async (taskId) => {
+  const current = await pancakeSyncTaskRepository.findByTaskId(taskId);
+  if (!current) throw new AppError("Khong tim thay tac vu dong bo", 404);
+  const task = await pancakeSyncTaskRepository.updateByTaskId(taskId, {
+    status: "failed",
+    has_more: false,
+    error_log: [...(Array.isArray(current.error_log) ? current.error_log : []), "Bi huy boi quan tri vien"],
+    last_checkpoint_at: new Date(),
+  });
+  return buildTaskResponse(task);
+};
+
+const incrementalSyncV2 = async () => {
+  const config = await pancakeConfigRepository.getConfig();
+  if (!config || !config.shop_id || !config.api_key) return;
+  for (const page of [1, 2, 3]) {
+    try {
+      const { customers } = await fetchPancakeCustomersPage({
+        shopId: config.shop_id,
+        apiKey: config.api_key,
+        apiUrl: config.api_url.trim().replace(/\/+$/, ""),
+        page,
+        limit: 30,
+      });
+      if (!customers.length) break;
+      await stagePreparedCustomers(customers.map(extractCustomerIdentity), {
+        approve: false,
+        mirrorApproved: false,
+        preserveApproval: true,
+      });
+      if (customers.length < 30) break;
+    } catch (_err) {
+      break;
+    }
+  }
+};
+
+const deactivateInactiveCustomersV2 = async (months = 12) => {
+  const { PancakeCustomer, CustomerMaster } = require("../models");
+  const { Op } = require("sequelize");
+  const limitDate = new Date();
+  limitDate.setMonth(limitDate.getMonth() - months);
+  const [affectedCount] = await PancakeCustomer.update(
+    { is_active: false },
+    {
+      where: {
+        is_active: true,
+        [Op.or]: [
+          { last_order_at: { [Op.lt]: limitDate } },
+          { last_order_at: null },
+        ],
+      },
+    },
+  );
+  await CustomerMaster.update(
+    { is_active: false },
+    {
+      where: {
+        source: { [Op.in]: ["PANCAKE", "MERGED"] },
+        [Op.or]: [
+          { last_order_at: { [Op.lt]: limitDate } },
+          { last_order_at: null },
+        ],
+      },
+    },
+  ).catch(() => {});
+  return affectedCount;
+};
+
+const initIntervalJobsV2 = async () => {
+  console.log("Khoi chay cac tac vu dong bo Pancake dinh ky...");
+  await pancakeSyncTaskRepository.markRunningAsPaused().catch(() => {});
+  setInterval(() => {
+    incrementalSyncV2().catch(err => console.error("Loi incremental sync:", err));
+  }, 3600 * 1000);
+  setInterval(() => {
+    deactivateInactiveCustomersV2(12).catch(err => console.error("Loi deactive inactive khach hang:", err));
+  }, 24 * 3600 * 1000);
+};
+
 module.exports = {
   getConfig,
   saveConfig,
   testConnection,
-  previewCustomers,
-  syncSelectedCustomers,
-  syncCustomers,
-  startBackgroundSync,
-  getSyncStatus,
-  getActiveSyncTask,
-  pauseSyncTask,
-  resumeSyncTask,
-  cancelSyncTask,
-  incrementalSync,
-  deactivateInactiveCustomers,
-  initIntervalJobs,
+  previewCustomers: previewCustomersV2,
+  syncSelectedCustomers: syncSelectedCustomersV2,
+  syncCustomers: syncCustomersV2,
+  startBackgroundSync: startBackgroundSyncV2,
+  getSyncStatus: getSyncStatusV2,
+  getActiveSyncTask: getActiveSyncTaskV2,
+  pauseSyncTask: pauseSyncTaskV2,
+  resumeSyncTask: resumeSyncTaskV2,
+  cancelSyncTask: cancelSyncTaskV2,
+  incrementalSync: incrementalSyncV2,
+  deactivateInactiveCustomers: deactivateInactiveCustomersV2,
+  initIntervalJobs: initIntervalJobsV2,
 };

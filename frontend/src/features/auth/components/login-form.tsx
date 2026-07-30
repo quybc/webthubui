@@ -33,11 +33,20 @@ export default function LoginForm() {
   const loginMutation = useMutation({
     mutationFn: (values: Values) => loginWithPassword(values),
     onSuccess: (data) => {
-      setAuthSession(data.token, data.user.role, Boolean(data.user.wholesale_approved));
+      setAuthSession(
+        data.token,
+        data.user.role,
+        Boolean(data.user.wholesale_approved),
+        data.user.permissions || [],
+        Boolean(data.user.is_super_admin),
+      );
       queryClient.clear(); // Xóa sạch cache để tải thông tin user mới hoàn toàn
       login(); // UPDATE GLOBAL STATE
-      if (String(data.user.role || "").toLowerCase() === "admin") router.replace("/admin");
-      else router.replace("/");
+      if ((data.user.permissions || []).includes("admin.access") || Boolean(data.user.is_super_admin)) {
+        router.replace("/admin");
+        return;
+      }
+      router.replace("/");
     },
   });
 
@@ -78,7 +87,17 @@ export default function LoginForm() {
         </div>
       </div>
       {(loginMutation.error as Error | null)?.message ? (
-        <p className="text-sm text-red-600">{(loginMutation.error as Error).message}</p>
+        <div className="space-y-2">
+          <p className="text-sm text-red-600">{(loginMutation.error as Error).message}</p>
+          {String((loginMutation.error as Error).message || "").includes("kích hoạt tài khoản") ? (
+            <Link
+              href={`/activate-account?phone=${encodeURIComponent(form.getValues("phone") || "")}`}
+              className="inline-flex text-sm font-semibold text-primary hover:underline"
+            >
+              Kích hoạt tài khoản với số này
+            </Link>
+          ) : null}
+        </div>
       ) : null}
       <button
         type="submit"

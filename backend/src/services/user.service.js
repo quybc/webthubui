@@ -1,12 +1,14 @@
 const userRepository = require("../repositories/user.repository");
 const AppError = require("../utils/appError");
+const { sequelize } = require("../models");
 const { ROLES } = require("../utils/constants");
+const { PERMISSION_DEFINITIONS, DEFAULT_STAFF_PERMISSION_CODES } = require("../utils/permissions");
 const bcrypt = require("bcrypt");
 const { sendWholesaleReviewEmail, sendOtpEmail } = require("./email.service");
 const { buildPhoneVariants } = require("../utils/phone");
 
 const seedRoles = async () => {
-  const roles = [ROLES.ADMIN, ROLES.RETAIL_CUSTOMER, ROLES.WHOLESALE_CUSTOMER];
+  const roles = [ROLES.ADMIN, ROLES.STAFF, ROLES.RETAIL_CUSTOMER, ROLES.WHOLESALE_CUSTOMER];
   let createdCount = 0;
 
   for (const name of roles) {
@@ -20,12 +22,37 @@ const seedRoles = async () => {
   return createdCount;
 };
 
+const seedPermissions = async () => {
+  for (const item of PERMISSION_DEFINITIONS) {
+    await userRepository.createPermissionIfMissing(item);
+  }
+};
+
+const getPermissionCodes = (user) =>
+  Array.isArray(user?.Permissions) ? user.Permissions.map((item) => item.code) : [];
+
+const isInternalRole = (roleName) => roleName === ROLES.ADMIN || roleName === ROLES.STAFF;
+
+const toStaffRow = (user) => ({
+  id: user.id,
+  full_name: user.Profile?.full_name || "",
+  email: user.email,
+  phone: user.Profile?.phone || null,
+  role: user.Role?.name,
+  is_active: Boolean(user.is_active),
+  is_super_admin: Boolean(user.is_super_admin) || user.Role?.name === ROLES.ADMIN,
+  created_at: user.createdAt,
+  permissions: getPermissionCodes(user),
+});
+
 const mapCustomerType = (roleName) => {
+  if (isInternalRole(roleName)) return "internal";
   if (roleName === ROLES.WHOLESALE_CUSTOMER) return "wholesale";
   return "retail";
 };
 
 const mapAccountStatus = ({ customerType, wholesaleApproved, wholesaleStatus }) => {
+  if (customerType === "internal") return "approved";
   if (wholesaleStatus === "pending") return "pending";
   if (wholesaleStatus === "info_requested") return "info_requested";
   if (wholesaleStatus === "rejected") return "rejected";
@@ -60,6 +87,8 @@ const buildUserRows = async (users) => {
       address: u.Profile?.address,
       gender: u.Profile?.gender,
       role: u.Role?.name,
+      permissions: getPermissionCodes(u),
+      is_super_admin: Boolean(u.is_super_admin) || u.Role?.name === ROLES.ADMIN,
       customer_type,
       wholesale_approved: Boolean(u.wholesale_approved),
       account_status,
@@ -120,6 +149,7 @@ const listUsers = async (query) => {
     limit: query?.limit,
     search: query?.search,
     roleName,
+    excludeRoleNames: [ROLES.ADMIN, ROLES.STAFF],
     is_active: activeFlag,
     account_status,
   });
@@ -170,6 +200,8 @@ const getUser = async (id) => {
     address: user.Profile?.address,
     gender: user.Profile?.gender,
     role: user.Role?.name,
+    permissions: getPermissionCodes(user),
+    is_super_admin: Boolean(user.is_super_admin) || user.Role?.name === ROLES.ADMIN,
     customer_type,
     wholesale_approved: Boolean(user.wholesale_approved),
     account_status,
@@ -305,6 +337,144 @@ const updateUser = async (id, payload) => {
     is_active: Boolean(refreshedUser.is_active),
     created_at: refreshedUser.createdAt,
   };
+};
+
+const resolvePermissionIds = async (permissionCodes) => {
+  const safeCodes = Array.isArray(permissionCodes)
+    ? [...new Set(permissionCodes.map((item) => String(item || "").trim()).filter(Boolean))]
+    : [];
+  const permissions = await userRepository.findPermissionsByCodes(safeCodes);
+  if (permissions.length !== safeCodes.length) {
+    const foundCodes = new Set(permissions.map((item) => item.code));
+    const missing = safeCodes.filter((code) => !foundCodes.has(code));
+    throw new AppError(`Invalid permissions: ${missing.join(", ")}`, 400);
+  }
+  return permissions.map((item) => item.id);
+};
+
+const listStaff = async (query) => {
+  const result = await userRepository.listStaff({
+    page: query?.page,
+    limit: query?.limit,
+    search: query?.search,
+  });
+
+  return {
+    items: result.rows.map(toStaffRow),
+    pagination: {
+      page: result.page,
+      limit: result.limit,
+      total: result.count,
+      totalPages: Math.max(1, Math.ceil(result.count / result.limit)),
+    },
+  };
+};
+
+const getStaffById = async (id) => {
+  const user = await userRepository.findByIdWithRole(id);
+  if (!user) throw new AppError("Staff not found", 404);
+  if (!isInternalRole(user.Role?.name)) throw new AppError("User is not staff/admin", 400);
+  return toStaffRow(user);
+};
+
+const createStaff = async (payload) => {
+  const full_name = String(payload?.full_name || "").trim();
+  const email = String(payload?.email || "").trim();
+  const phone = String(payload?.phone || "").trim();
+  const password = String(payload?.password || "");
+  if (!full_name || !email || !phone || !password) {
+    throw new AppError("full_name, email, phone, password are required", 400);
+  }
+
+  const existingPhone = await userRepository.findByPhoneVariants(buildPhoneVariants(phone));
+  if (existingPhone) throw new AppError("Số điện thoại đã được đăng ký", 409);
+  const existingEmail = await userRepository.findByEmail(email);
+  if (existingEmail) throw new AppError("Email đã được đăng ký", 409);
+
+  const staffRole = await userRepository.createRoleIfMissing(ROLES.STAFF);
+  const password_hash = await bcrypt.hash(password, 10);
+  const permissionIds = await resolvePermissionIds(
+    payload?.permissions?.length ? payload.permissions : DEFAULT_STAFF_PERMISSION_CODES,
+  );
+
+  const created = await sequelize.transaction(async (transaction) => {
+    const staff = await userRepository.create({
+      full_name,
+      email,
+      password_hash,
+      role_id: staffRole.id,
+      wholesale_approved: false,
+      is_active: payload?.is_active !== false,
+      is_super_admin: false,
+      phone,
+      address: payload?.address || null,
+      gender: payload?.gender || null,
+    });
+    await userRepository.replaceUserPermissions(staff.id, permissionIds, transaction);
+    return staff;
+  });
+
+  return getStaffById(created.id);
+};
+
+const updateStaff = async (id, payload) => {
+  const existing = await userRepository.findByIdWithRole(id);
+  if (!existing) throw new AppError("Staff not found", 404);
+  if (!isInternalRole(existing.Role?.name)) throw new AppError("User is not staff/admin", 400);
+  if (existing.Role?.name === ROLES.ADMIN && payload?.role === ROLES.STAFF) {
+    throw new AppError("Cannot downgrade admin via staff API", 400);
+  }
+
+  const updatePayload = {};
+  for (const key of ["full_name", "phone", "address", "gender", "is_active"]) {
+    if (payload?.[key] !== undefined) updatePayload[key] = payload[key];
+  }
+
+  if (payload?.email !== undefined) {
+    const nextEmail = String(payload.email || "").trim();
+    if (!nextEmail) throw new AppError("email is required", 400);
+    const existingEmail = await userRepository.findByEmail(nextEmail);
+    if (existingEmail && existingEmail.id !== Number(id)) throw new AppError("Email đã được đăng ký", 409);
+    updatePayload.email = nextEmail;
+  }
+
+  if (payload?.password) {
+    updatePayload.password_hash = await bcrypt.hash(payload.password, 10);
+  }
+
+  await userRepository.updateById(id, updatePayload);
+
+  if (Array.isArray(payload?.permissions)) {
+    const permissionIds = await resolvePermissionIds(payload.permissions);
+    await userRepository.replaceUserPermissions(id, permissionIds);
+  }
+
+  return getStaffById(id);
+};
+
+const updateStaffPermissions = async (id, permissionCodes) => {
+  const existing = await userRepository.findByIdWithRole(id);
+  if (!existing) throw new AppError("Staff not found", 404);
+  if (!isInternalRole(existing.Role?.name)) throw new AppError("User is not staff/admin", 400);
+  if (existing.Role?.name === ROLES.ADMIN || existing.is_super_admin) {
+    throw new AppError("Cannot modify super admin permissions", 400);
+  }
+
+  const permissionIds = await resolvePermissionIds(permissionCodes);
+  await userRepository.replaceUserPermissions(id, permissionIds);
+  return getStaffById(id);
+};
+
+const updateStaffStatus = async (id, isActive) => {
+  const existing = await userRepository.findByIdWithRole(id);
+  if (!existing) throw new AppError("Staff not found", 404);
+  if (!isInternalRole(existing.Role?.name)) throw new AppError("User is not staff/admin", 400);
+  if (existing.Role?.name === ROLES.ADMIN || existing.is_super_admin) {
+    throw new AppError("Cannot deactivate super admin", 400);
+  }
+
+  await userRepository.updateById(id, { is_active: Boolean(isActive) });
+  return getStaffById(id);
 };
 
 const deleteUser = async (id) => {
@@ -765,12 +935,31 @@ const getUserStats = async () => {
   return userRepository.getUserStats();
 };
 
+const getPermissionCatalog = async () => {
+  const permissions = await userRepository.listPermissions();
+  return permissions.map((item) => ({
+    id: item.id,
+    code: item.code,
+    name: item.name,
+    group: item.group,
+    description: item.description,
+  }));
+};
+
 module.exports = {
   seedRoles,
+  seedPermissions,
+  getPermissionCatalog,
   listUsers,
   getUser,
   updateUser,
   deleteUser,
+  listStaff,
+  getStaffById,
+  createStaff,
+  updateStaff,
+  updateStaffPermissions,
+  updateStaffStatus,
   sendWholesaleOtp,
   verifyWholesaleOtp,
   registerWholesale,

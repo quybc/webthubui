@@ -16,6 +16,7 @@ const Order = sequelize.define(
     discount_id: { type: DataTypes.INTEGER, allowNull: true },
     total_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     shipping_address: { type: DataTypes.STRING(255), allowNull: true },
+    shipping_fee: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
   },
   {
     tableName: "orders",

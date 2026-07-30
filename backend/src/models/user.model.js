@@ -10,6 +10,7 @@ const User = sequelize.define(
     role_id: { type: DataTypes.INTEGER, allowNull: false },
     wholesale_approved: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    is_super_admin: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   },
   {
     tableName: "users",

@@ -1,5 +1,5 @@
 const { Op } = require("sequelize");
-const { Product, Category, Brand } = require("../models");
+const { Product, ProductVariant, Category, Brand } = require("../models");
 const logger = require("../utils/logger");
 let dbConnectionVerified = false;
 
@@ -74,7 +74,7 @@ const list = async ({
 
   const { rows, count } = await Product.findAndCountAll({
     where,
-    include: [{ model: Category }, { model: Brand }],
+    include: [{ model: Category }, { model: Brand }, { model: ProductVariant, as: "ProductVariants" }],
     order,
     offset: (safePage - 1) * safeLimit,
     limit: safeLimit,
@@ -96,7 +96,7 @@ const findById = async (id) => {
       where: { id },
       include: ["Category"],
     });
-    const product = await Product.findByPk(id, { include: [{ model: Category }, { model: Brand }] });
+    const product = await Product.findByPk(id, { include: [{ model: Category }, { model: Brand }, { model: ProductVariant, as: "ProductVariants" }] });
     logger.info("product.repository.findById.result", {
       id,
       found: Boolean(product),
@@ -121,7 +121,7 @@ const findBySlug = async (slug) => {
     });
     const product = await Product.findOne({
       where: { slug },
-      include: [{ model: Category }, { model: Brand }],
+      include: [{ model: Category }, { model: Brand }, { model: ProductVariant, as: "ProductVariants" }],
     });
     logger.info("product.repository.findBySlug.result", {
       slug,

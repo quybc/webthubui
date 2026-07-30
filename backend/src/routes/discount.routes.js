@@ -1,8 +1,8 @@
 const express = require("express");
 const discountController = require("../controllers/discount.controller");
 const { authenticate, optionalAuthenticate } = require("../middlewares/auth.middleware");
-const authorizeRoles = require("../middlewares/role.middleware");
-const { ROLES } = require("../utils/constants");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
 
 const router = express.Router();
 
@@ -14,49 +14,49 @@ router.post("/discounts/validate", optionalAuthenticate, discountController.vali
 router.get(
   "/admin/discounts",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.getDiscounts
 );
 
 router.get(
   "/admin/discounts/stats",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.getPromotionKPIs
 );
 
 router.get(
   "/admin/discounts/analytics",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.getPromotionAnalyticsReport
 );
 
 router.get(
   "/admin/discounts/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.getDiscountById
 );
 
 router.post(
   "/admin/discounts",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.createDiscount
 );
 
 router.put(
   "/admin/discounts/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.updateDiscount
 );
 
 router.delete(
   "/admin/discounts/:id",
   authenticate,
-  authorizeRoles(ROLES.ADMIN),
+  authorizePermissions(PERMISSIONS.PROMOTIONS_MANAGE),
   discountController.deleteDiscount
 );
 

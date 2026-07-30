@@ -1,5 +1,6 @@
 const env = require("../config/env");
 const { SystemSetting } = require("../models");
+const securityService = require("./security.service");
 
 let nodemailerModule = null;
 
@@ -27,7 +28,7 @@ const getTransporter = async () => {
   const host = dbSettings.SMTP_HOST || env.smtp.host;
   const port = dbSettings.SMTP_PORT ? Number(dbSettings.SMTP_PORT) : env.smtp.port;
   const user = dbSettings.SMTP_USER || env.smtp.user;
-  const pass = dbSettings.SMTP_PASS || env.smtp.pass;
+  const pass = (await securityService.getSecretValue("SMTP_PASS")) || env.smtp.pass;
   const secure = dbSettings.SMTP_SECURE !== undefined
     ? (dbSettings.SMTP_SECURE === "true" || dbSettings.SMTP_SECURE === "1")
     : env.smtp.secure;

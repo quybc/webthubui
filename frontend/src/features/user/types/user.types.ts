@@ -6,6 +6,8 @@ export interface UserProfile {
   address: string | null;
   gender: string | null;
   role: string;
+  permissions?: string[];
+  is_super_admin?: boolean;
   customer_type: string;
   wholesale_approved: boolean;
   account_status: string;

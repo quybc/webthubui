@@ -7,6 +7,7 @@ const CartItem = sequelize.define(
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     cart_id: { type: DataTypes.INTEGER, allowNull: false },
     product_id: { type: DataTypes.INTEGER, allowNull: false },
+    product_variant_id: { type: DataTypes.INTEGER, allowNull: true },
     quantity: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
   },
   {
