@@ -4,7 +4,7 @@ import { ZnsAutomationsPage } from "@/features/zns/components/zns-automations-pa
 export const metadata = generateMetadata({
   title: "Luồng gửi tự động ZNS | Admin",
   description: "Cấu hình các luồng gửi ZNS tự động.",
-  canonicalPath: "/admin/zns/automations",
+  canonicalPath: "/quan-li-thu-bui-shop/zns/automations",
 });
 
 export default function AdminZnsAutomationsPage() {

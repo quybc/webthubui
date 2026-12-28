@@ -22,11 +22,6 @@ const DiscountTarget = require("./discountTarget.model");
 const DiscountUsage = require("./discountUsage.model");
 const SystemSetting = require("./systemSetting.model");
 const OtpVerification = require("./otpVerification.model");
-const PancakeConfig = require("./pancakeConfig.model");
-const PancakeCustomer = require("./pancakeCustomer.model");
-const PancakeSyncTask = require("./pancakeSyncTask.model");
-const PancakeProductStaging = require("./pancakeProductStaging.model");
-const PancakeProductCategoryMapping = require("./pancakeProductCategoryMapping.model");
 const Wishlist = require("./wishlist.model");
 const Address = require("./address.model");
 const CustomerMaster = require("./customerMaster.model");
@@ -88,11 +83,6 @@ CartItem.belongsTo(Product, { foreignKey: "product_id" });
 ProductVariant.hasMany(CartItem, { foreignKey: "product_variant_id" });
 CartItem.belongsTo(ProductVariant, { foreignKey: "product_variant_id" });
 
-Product.hasMany(PancakeProductStaging, { foreignKey: "mapped_product_id" });
-PancakeProductStaging.belongsTo(Product, { foreignKey: "mapped_product_id" });
-Category.hasMany(PancakeProductCategoryMapping, { foreignKey: "category_id" });
-PancakeProductCategoryMapping.belongsTo(Category, { foreignKey: "category_id" });
-
 Discount.hasMany(Order, { foreignKey: "discount_id" });
 Order.belongsTo(Discount, { foreignKey: "discount_id" });
 
@@ -147,11 +137,6 @@ module.exports = {
   DiscountUsage,
   SystemSetting,
   OtpVerification,
-  PancakeConfig,
-  PancakeCustomer,
-  PancakeSyncTask,
-  PancakeProductStaging,
-  PancakeProductCategoryMapping,
   Wishlist,
   Address,
   CustomerMaster,

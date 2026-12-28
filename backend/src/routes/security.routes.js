@@ -103,6 +103,37 @@ router.get("/admin/security/activity", ...requireSecurityView, async (req, res, 
   }
 });
 
+router.get("/admin/security/blocked", ...requireSecurityView, async (_req, res, next) => {
+  try {
+    const data = await securityService.listBlockedStates();
+    return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete("/admin/security/blocked/:id", ...requireSecurityManage, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new AppError("Invalid block ID", 400);
+    const data = await securityService.unblockState(id);
+    await securityService.recordEvent({
+      event_type: "security.unblocked",
+      category: "auth",
+      severity: "info",
+      route: data.route || req.originalUrl,
+      method: req.method,
+      ip_address: req.ip,
+      identifier: data.key,
+      request_id: req.requestId,
+      metadata: { scope: data.scope, actor_user_id: req.user?.id || null },
+    });
+    return sendSuccess(res, data, "Đã gỡ chặn thành công", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get("/admin/security/findings", ...requireSecurityView, async (_req, res, next) => {
   try {
     const data = await securityService.listFindings();

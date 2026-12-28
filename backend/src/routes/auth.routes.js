@@ -21,7 +21,9 @@ const validateRegister = validateWith((req) => ({
       phone: (value) => requireNonEmpty(normalizePhone(value), "phone"),
       company_name: (value) => String(value || "").trim(),
     }),
-    customer_type: ensureEnum(req.body?.customer_type, "customer_type", ["retail", "wholesale"]),
+    customer_type: req.body?.customer_type
+      ? ensureEnum(req.body?.customer_type, "customer_type", ["retail", "wholesale"])
+      : "retail",
   },
 }));
 
@@ -54,6 +56,18 @@ const validateResetPassword = validateWith((req) => ({
 }));
 
 router.post("/register", validateRegister, authController.register);
+router.post(
+  "/register/send-otp",
+  validatePhonePayload,
+  authSensitiveRateLimit({ scope: "auth_register_send_otp", identifier: (req) => req.body?.phone }),
+  authController.sendRegisterOtp,
+);
+router.post(
+  "/register/verify-otp",
+  validateOtpVerification,
+  authSensitiveRateLimit({ scope: "auth_register_verify_otp", identifier: (req) => req.body?.phone }),
+  authController.verifyRegisterOtp,
+);
 router.post(
   "/login",
   validateLogin,

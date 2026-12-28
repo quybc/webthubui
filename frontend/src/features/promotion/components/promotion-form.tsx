@@ -483,8 +483,6 @@ export default function PromotionForm({ promotion, onSuccess, onCancel }: Promot
               className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs outline-none focus:border-[#12372d] shadow-sm font-bold text-slate-600 cursor-pointer"
             >
               <option value="all">Tất cả khách hàng (Bán lẻ & Sỉ)</option>
-              <option value="retail">Chỉ khách mua lẻ (Retail Segment)</option>
-              <option value="wholesale">Chỉ khách mua sỉ (Wholesale Segment)</option>
             </select>
           </div>
 

@@ -1,0 +1,115 @@
+const crypto = require("crypto");
+const express = require("express");
+const { Order } = require("../models");
+const { authenticate } = require("../middlewares/auth.middleware");
+const securityService = require("../services/security.service");
+const AppError = require("../utils/appError");
+const { sendSuccess } = require("../utils/response");
+
+const router = express.Router();
+
+const extractOrderIdFromTransfer = (payload = {}) => {
+  const haystack = `${payload.code || ""} ${payload.content || ""}`;
+  const match = haystack.match(/STB\s*(\d+)/i);
+  return match ? Number(match[1]) : null;
+};
+
+const safeEqual = (a, b) => {
+  const bufA = Buffer.from(String(a || ""));
+  const bufB = Buffer.from(String(b || ""));
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+// POST /api/payments/sepay-webhook
+// Header bắt buộc: Authorization: Apikey <PAYMENT_WEBHOOK_API_KEY>
+router.post("/payments/sepay-webhook", async (req, res, next) => {
+  try {
+    const expectedKey = await securityService.getSecretValue("PAYMENT_WEBHOOK_API_KEY");
+    if (!expectedKey) {
+      throw new AppError("Chưa cấu hình PAYMENT_WEBHOOK_API_KEY", 503);
+    }
+
+    const authHeader = String(req.headers.authorization || "");
+    const providedKey = authHeader.replace(/^Apikey\s+/i, "").trim();
+    if (!safeEqual(providedKey, expectedKey)) {
+      throw new AppError("Webhook API key không hợp lệ", 401);
+    }
+
+    const payload = req.body || {};
+    if (String(payload.transferType || "in").toLowerCase() !== "in") {
+      return sendSuccess(res, { ignored: true, reason: "outgoing_transfer" }, "ignored", 200);
+    }
+
+    const orderId = extractOrderIdFromTransfer(payload);
+    if (!orderId) {
+      return sendSuccess(res, { ignored: true, reason: "order_code_not_found" }, "ignored", 200);
+    }
+
+    const order = await Order.findByPk(orderId);
+    if (!order) {
+      return sendSuccess(res, { ignored: true, reason: "order_not_found" }, "ignored", 200);
+    }
+
+    if (order.status === "cancelled") {
+      return sendSuccess(res, { ignored: true, reason: "order_cancelled" }, "ignored", 200);
+    }
+
+    if (order.status !== "pending") {
+      return sendSuccess(res, { ok: true, alreadyPaid: true, orderId }, "already_paid", 200);
+    }
+
+    const transferAmount = Number(payload.transferAmount || 0);
+    const orderTotal = Number(order.total_amount || 0);
+    if (!Number.isFinite(transferAmount) || transferAmount < orderTotal) {
+      return sendSuccess(
+        res,
+        { ignored: true, reason: "underpaid", expected: orderTotal, received: transferAmount },
+        "underpaid",
+        200,
+      );
+    }
+
+    await order.update({ status: "confirmed" });
+
+    return sendSuccess(
+      res,
+      { ok: true, orderId, status: "confirmed", transferAmount },
+      "payment_confirmed",
+      200,
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/payments/order/:id/status
+router.get("/payments/order/:id/status", authenticate, async (req, res, next) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      throw new AppError("Mã đơn hàng không hợp lệ", 400);
+    }
+
+    const order = await Order.findByPk(orderId);
+    if (!order) throw new AppError("Không tìm thấy đơn hàng", 404);
+    if (order.user_id !== req.user.id) throw new AppError("Forbidden", 403);
+
+    return sendSuccess(
+      res,
+      {
+        id: order.id,
+        status: order.status,
+        total_amount: Number(order.total_amount || 0),
+        paid: order.status !== "pending" && order.status !== "cancelled",
+      },
+      "success",
+      200,
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+module.exports = router;
+module.exports.extractOrderIdFromTransfer = extractOrderIdFromTransfer;

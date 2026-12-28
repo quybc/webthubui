@@ -77,7 +77,8 @@ const buildUserRows = async (users) => {
 
     const total_orders = Number(u.Profile?.total_orders || 0);
     const total_spending = Number(u.Profile?.accumulated_spending || 0);
-    const customer_level = u.Profile?.customer_level || "Silver";
+    const customer_level = u.Profile?.customer_level || "Đồng";
+    const points = Number(u.Profile?.points || 0);
 
     return {
       id: u.id,
@@ -98,6 +99,7 @@ const buildUserRows = async (users) => {
       total_orders,
       total_spending,
       customer_level,
+      points,
       latest_application: latestApplication
         ? {
             id: latestApplication.id,
@@ -190,7 +192,8 @@ const getUser = async (id) => {
 
   const total_orders = Number(user.Profile?.total_orders || 0);
   const total_spending = Number(user.Profile?.accumulated_spending || 0);
-  const customer_level = user.Profile?.customer_level || "Silver";
+  const customer_level = user.Profile?.customer_level || "Đồng";
+  const points = Number(user.Profile?.points || 0);
 
   return {
     id: user.id,
@@ -238,10 +241,12 @@ const getUser = async (id) => {
       : null,
     is_active: Boolean(user.is_active),
     created_at: user.createdAt,
+    registered_at: user.createdAt,
     last_login: user.updatedAt || user.createdAt,
     total_orders,
     total_spending,
     customer_level,
+    points,
   };
 };
 

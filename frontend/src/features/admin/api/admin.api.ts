@@ -384,13 +384,56 @@ export const updateAdminOrderStatus = async (id: number, status: string) => {
   return unwrap(res.data);
 };
 
+export type ChatbotProvider = "gemini" | "claude" | "openai";
+
+export type ChatbotConfigPayload = {
+  provider: ChatbotProvider;
+  base_url: string;
+  model: string;
+  key?: string;
+};
+
 export const getAdminChatbotKey = async () => {
-  const res = await api.get<ApiResponse<{ key: string }>>("/api/admin/chatbot/config");
+  const res = await api.get<ApiResponse<{ provider: ChatbotProvider; base_url: string; model: string; key: string; is_set: boolean }>>(
+    "/api/admin/chatbot/config"
+  );
   return unwrap(res.data);
 };
 
-export const updateAdminChatbotKey = async (key: string) => {
-  const res = await api.post<ApiResponse<{ key: string }>>("/api/admin/chatbot/config", { key });
+export const updateAdminChatbotKey = async (payload: ChatbotConfigPayload) => {
+  const res = await api.post<ApiResponse<{ provider: ChatbotProvider; base_url: string; model: string; key: string; is_set?: boolean }>>(
+    "/api/admin/chatbot/config",
+    payload
+  );
+  return unwrap(res.data);
+};
+
+export const testAdminChatbotKey = async (payload?: Partial<ChatbotConfigPayload>) => {
+  const res = await api.post<ApiResponse<{ connected: boolean; provider?: string; model: string; endpoint?: string; message: string }>>(
+    "/api/admin/chatbot/test",
+    payload || {}
+  );
+  return unwrap(res.data);
+};
+
+export const listAdminChatbotModels = async (payload?: Partial<ChatbotConfigPayload>) => {
+  const res = await api.post<ApiResponse<{ models: Array<{ id: string; label: string }>; count: number }>>(
+    "/api/admin/chatbot/models",
+    payload || {}
+  );
+  return unwrap(res.data);
+};
+
+export const generateProductSeoAi = async (payload: {
+  name: string;
+  category?: string;
+  brand?: string;
+  mode: "name" | "description" | "both";
+}) => {
+  const res = await api.post<ApiResponse<{ name?: string; description?: string; model?: string }>>(
+    "/api/admin/products/ai-seo",
+    payload
+  );
   return unwrap(res.data);
 };
 
@@ -469,305 +512,18 @@ export const getAdminDashboardStats = async (): Promise<AdminDashboardStats> => 
   return unwrap(res.data);
 };
 
-export type PancakeConfigData = {
-  shop_id: string;
-  api_key: string;
-  api_url: string;
-};
-
-export type PancakeTestResponse = {
-  connected: boolean;
-  message: string;
-  products_ok?: boolean;
-  warehouses_ok?: boolean;
-  product_total?: number;
-  warehouse_count?: number;
-};
-
-export type PancakeSyncResponse = {
-  success: boolean;
-  processed: number;
-  inserted: number;
-  updated: number;
-  skipped: number;
-  valid_phone_count: number;
-  invalid_phone_count: number;
-  duplicate_phone_count: number;
-  staged_count: number;
-  approved_count: number;
-  merged_count: number;
-  totalSynced: number;
-  errors: string[];
-  has_more?: boolean;
-};
-
-export type PancakePreviewCustomer = {
-  pancake_customer_id: string;
-  full_name: string;
-  phone: string;
-  phone_normalized?: string;
-  email: string;
-  order_count: number;
-  purchased_amount: number;
-  last_order_at: string | null;
-  inserted_at: string | null;
-  is_existing: boolean;
-  is_approved?: boolean;
-  sync_status?:
-    | "draft"
-    | "approved"
-    | "merged"
-    | "invalid_phone"
-    | "duplicate_candidate"
-    | "synced_only"
-    | "invited"
-    | "activated";
-  sync_note?: string | null;
-  db_record: {
-    id: number;
-    pancake_customer_id: string;
-    full_name: string;
-    phone?: string;
-    phone_normalized?: string;
-    email: string;
-    order_count: number;
-    purchased_amount: number;
-    last_order_at: string | null;
-    inserted_at: string | null;
-    sync_at: string;
-    is_approved?: boolean;
-    sync_status?: string;
-    sync_note?: string | null;
-  } | null;
-};
-
-export type PancakePreviewResponse = {
-  customers: PancakePreviewCustomer[];
-  page: number;
-  limit: number;
-  has_more: boolean;
-  totalSyncedInDb: number;
-  total?: number | null;
-  total_pages?: number | null;
-  preview_scope?: "database" | "api_page_sample";
-  valid_phone_count?: number;
-  invalid_phone_count?: number;
-  duplicate_phone_count?: number;
-  staged_count?: number;
-  approved_count?: number;
-  merged_count?: number;
-};
-
-export const getPancakeConfig = async (): Promise<PancakeConfigData> => {
-  const res = await api.get<ApiResponse<PancakeConfigData>>("/api/admin/pancake/config");
-  return unwrap(res.data);
-};
-
-export const savePancakeConfig = async (data: PancakeConfigData): Promise<PancakeConfigData> => {
-  const res = await api.post<ApiResponse<PancakeConfigData>>("/api/admin/pancake/config", data);
-  return unwrap(res.data);
-};
-
-export const testPancakeConnection = async (data: PancakeConfigData): Promise<PancakeTestResponse> => {
-  const res = await api.post<ApiResponse<PancakeTestResponse>>("/api/admin/pancake/test", data);
-  return unwrap(res.data);
-};
-
-export const previewPancakeCustomers = async (
-  page: number, 
-  limit: number, 
-  search?: string,
-  sort_by?: string | null,
-  sort_order?: string | null,
-  source?: string,
-  start_date?: string,
-  end_date?: string,
-  is_active?: string,
-  approval_status?: string
-): Promise<PancakePreviewResponse> => {
-  const res = await api.get<ApiResponse<PancakePreviewResponse>>("/api/admin/pancake/preview", {
-    params: { page, limit, search, sort_by, sort_order, source, start_date, end_date, is_active, approval_status }
-  });
-  return unwrap(res.data);
-};
-
-export const syncSelectedPancakeCustomers = async (customers: PancakePreviewCustomer[]): Promise<PancakeSyncResponse> => {
-  const res = await api.post<ApiResponse<PancakeSyncResponse>>("/api/admin/pancake/sync-selected", {
-    customers
-  });
-  return unwrap(res.data);
-};
-
-export const syncPancakeCustomers = async (page?: number, start_date?: string, end_date?: string): Promise<PancakeSyncResponse> => {
-  const res = await api.post<ApiResponse<PancakeSyncResponse>>("/api/admin/pancake/sync", {}, {
-    params: { page, start_date, end_date }
-  });
-  return unwrap(res.data);
-};
-
-export type PancakeSyncTaskStatus = {
-  taskId?: string;
-  id?: string;
-  status: "running" | "paused" | "completed" | "failed";
-  total_pages: number;
-  current_page: number;
-  processed: number;
-  inserted: number;
-  updated: number;
-  skipped: number;
-  valid_phone_count: number;
-  invalid_phone_count: number;
-  duplicate_phone_count: number;
-  staged_count: number;
-  approved_count: number;
-  merged_count: number;
-  errors: string[];
-  has_more: boolean;
-  last_checkpoint_at?: string | null;
-};
-
-export const startPancakeBackgroundSync = async (months: string): Promise<{ task_id: string }> => {
-  const res = await api.post<ApiResponse<{ task_id: string }>>("/api/admin/pancake/sync-background", {
-    months
-  });
-  return unwrap(res.data);
-};
-
-export const getPancakeSyncStatus = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
-  const res = await api.get<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}`);
-  return unwrap(res.data);
-};
-
-export const getActivePancakeSyncTask = async (): Promise<PancakeSyncTaskStatus | null> => {
-  const res = await api.get<ApiResponse<PancakeSyncTaskStatus | null>>("/api/admin/pancake/active-task");
-  return unwrap(res.data);
-};
-
-export const pausePancakeSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
-  const res = await api.put<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}/pause`);
-  return unwrap(res.data);
-};
-
-export const resumePancakeSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
-  const res = await api.put<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}/resume`);
-  return unwrap(res.data);
-};
-
-export const cancelPancakeSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
-  const res = await api.delete<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/sync-status/${taskId}`);
-  return unwrap(res.data);
-};
-
-export type PancakeProductStatus = "all" | "pending_mapping" | "ready" | "published" | "error";
-
-export type PancakeStagedProduct = {
-  id: number;
-  pancake_product_id: string;
-  mapped_product_id: number | null;
-  name: string;
-  source_category_id: string | null;
-  source_category_name: string | null;
-  variation_count: number;
-  active_variation_count: number;
-  retail_price_min: number;
-  stock_total: number;
-  status: Exclude<PancakeProductStatus, "all">;
-  sync_note: string | null;
-  images: string[];
-  updated_at: string;
-};
-
-export type PancakeProductStats = {
-  total: number;
-  ready: number;
-  pending_mapping: number;
-  published: number;
-  error: number;
-};
-
-export type PancakeProductStagedResponse = {
-  items: PancakeStagedProduct[];
-  pagination: AdminPagination;
-  stats: PancakeProductStats;
-};
-
-export type PancakeProductCategoryMapping = {
-  id: number;
-  source_category_id: string;
-  source_category_name: string | null;
-  category_id: number;
-  is_active: boolean;
-  Category?: { id: number; name: string; slug?: string };
-};
-
-export const listPancakeStagedProducts = async (query: {
-  page: number;
-  limit: number;
-  search?: string;
-  status?: PancakeProductStatus;
-}): Promise<PancakeProductStagedResponse> => {
-  const res = await api.get<ApiResponse<PancakeProductStagedResponse>>("/api/admin/pancake/products/staged", {
-    params: query,
-  });
-  return unwrap(res.data);
-};
-
-export const startPancakeProductSync = async (): Promise<{ task_id: string }> => {
-  const res = await api.post<ApiResponse<{ task_id: string }>>("/api/admin/pancake/products/sync");
-  return unwrap(res.data);
-};
-
-export const getActivePancakeProductSyncTask = async (): Promise<PancakeSyncTaskStatus | null> => {
-  const res = await api.get<ApiResponse<PancakeSyncTaskStatus | null>>("/api/admin/pancake/product-sync-tasks/active");
-  return unwrap(res.data);
-};
-
-export const getPancakeProductSyncTask = async (taskId: string): Promise<PancakeSyncTaskStatus> => {
-  const res = await api.get<ApiResponse<PancakeSyncTaskStatus>>(`/api/admin/pancake/product-sync-tasks/${taskId}`);
-  return unwrap(res.data);
-};
-
-export const approvePancakeProduct = async (id: number): Promise<AdminProduct> => {
-  const res = await api.post<ApiResponse<AdminProduct>>(`/api/admin/pancake/products/${id}/approve`);
-  return unwrap(res.data);
-};
-
-export const bulkApprovePancakeProducts = async (ids: number[]): Promise<{ success_count: number; fail_count: number; errors: Array<{ id: number; message: string }> }> => {
-  const res = await api.post<ApiResponse<{ success_count: number; fail_count: number; errors: Array<{ id: number; message: string }> }>>("/api/admin/pancake/products/bulk-approve", { ids });
-  return unwrap(res.data);
-};
-
-export const listPancakeProductCategoryMappings = async (): Promise<{
-  mappings: PancakeProductCategoryMapping[];
-  source_categories: Array<{ source_category_id: string; source_category_name: string | null }>;
-}> => {
-  const res = await api.get<ApiResponse<{
-    mappings: PancakeProductCategoryMapping[];
-    source_categories: Array<{ source_category_id: string; source_category_name: string | null }>;
-  }>>("/api/admin/pancake/product-category-mappings");
-  return unwrap(res.data);
-};
-
-export const savePancakeProductCategoryMappings = async (
-  items: Array<{ source_category_id: string; source_category_name?: string | null; category_id: number; is_active?: boolean }>,
-): Promise<{ saved_count: number; mappings: PancakeProductCategoryMapping[] }> => {
-  const res = await api.post<ApiResponse<{ saved_count: number; mappings: PancakeProductCategoryMapping[] }>>("/api/admin/pancake/product-category-mappings", { items });
-  return unwrap(res.data);
-};
-
 export type CustomerMasterItem = {
   id: number;
   phone: string;
   phone_normalized: string;
   full_name: string;
   email: string;
-  source: "PANCAKE" | "WEB" | "MERGED";
+  source: "WEB" | "MERGED";
   has_web_account: boolean;
   activation_status?: "synced_only" | "invited" | "activated";
   activation_invited_at?: string | null;
   activated_at?: string | null;
   web_user_id: number | null;
-  pancake_customer_id: string;
   zalo_opt_in_status: "unknown" | "opted_in" | "opted_out";
   can_receive_zalo_campaign: boolean;
   do_not_contact: boolean;
@@ -1100,6 +856,32 @@ export const getSecurityActivity = async (limit = 50): Promise<SecurityActivityI
   const res = await api.get<ApiResponse<SecurityActivityItem[]>>("/api/admin/security/activity", {
     params: { limit },
   });
+  return unwrap(res.data);
+};
+
+export type BlockedSecurityEntry = {
+  id: number;
+  scope: string;
+  key: string;
+  ip_address: string;
+  identifier: string;
+  route: string | null;
+  request_count: number;
+  fail_count: number;
+  blocked_until: string;
+  remaining_seconds: number;
+  last_seen_at: string;
+};
+
+export const getSecurityBlocked = async (): Promise<BlockedSecurityEntry[]> => {
+  const res = await api.get<ApiResponse<BlockedSecurityEntry[]>>("/api/admin/security/blocked");
+  return unwrap(res.data);
+};
+
+export const unblockSecurityEntry = async (id: number) => {
+  const res = await api.delete<ApiResponse<{ id: number; scope: string; key: string }>>(
+    `/api/admin/security/blocked/${id}`
+  );
   return unwrap(res.data);
 };
 

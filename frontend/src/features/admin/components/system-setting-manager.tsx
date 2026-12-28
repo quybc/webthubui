@@ -119,7 +119,7 @@ function ZaloStepCard({
   );
 }
 
-export default function SystemSettingManager({ activeTab }: { activeTab: "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "shipping" | "about" | "banners" | "pancake" }) {
+export default function SystemSettingManager({ activeTab }: { activeTab: "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "shipping" | "about" | "banners" }) {
   const qc = useQueryClient();
   const [enabled, setEnabled] = useState(false);
   const [content, setContent] = useState("");
@@ -1547,7 +1547,6 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           <input value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)} placeholder="Tìm tên / SĐT" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
           <select value={customerSource} onChange={(e) => setCustomerSource(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700">
             <option value="all">Tất cả nguồn</option>
-            <option value="PANCAKE">PANCAKE</option>
             <option value="WEB">WEB</option>
             <option value="MERGED">MERGED</option>
           </select>
@@ -1562,7 +1561,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
             <option value="opted_in">opted_in</option>
             <option value="opted_out">opted_out</option>
           </select>
-          <input value={customerTag} onChange={(e) => setCustomerTag(e.target.value)} placeholder="Tag: vip, new_pancake..." className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
+          <input value={customerTag} onChange={(e) => setCustomerTag(e.target.value)} placeholder="Tag: vip, repeat_buyer..." className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700" />
           <select value={customerIsActive} onChange={(e) => setCustomerIsActive(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700">
             <option value="all">Trạng thái: tất cả</option>
             <option value="true">Active</option>
@@ -1983,7 +1982,7 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
                 <h4 className="text-sm font-bold text-slate-800">Đã giao hàng + nhận điểm</h4>
-                <p className="text-xs text-slate-500">Tự gửi khi đơn completed từ web hoặc Pancake.</p>
+                <p className="text-xs text-slate-500">Tự gửi khi đơn completed trên web.</p>
               </div>
               <input type="checkbox" checked={Boolean(deliveryBinding?.is_auto_enabled)} onChange={async (e) => {
                 await saveBusinessBinding({
@@ -2371,10 +2370,10 @@ export default function SystemSettingManager({ activeTab }: { activeTab: "notifi
           {/* Content input */}
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Nội dung hiển thị thông báo *
+              Nội dung hiển thị thông báo {enabled ? "*" : "(tùy chọn)"}
             </label>
             <textarea
-              required
+              required={enabled}
               rows={5}
               value={content}
               onChange={(e) => setContent(e.target.value)}

@@ -6,7 +6,6 @@ const ProductVariant = sequelize.define(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     product_id: { type: DataTypes.INTEGER, allowNull: false },
-    pancake_variation_id: { type: DataTypes.STRING(100), allowNull: true },
     sku: { type: DataTypes.STRING(100), allowNull: true },
     barcode: { type: DataTypes.STRING(100), allowNull: true },
     option_values: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
@@ -21,7 +20,6 @@ const ProductVariant = sequelize.define(
     underscored: true,
     indexes: [
       { fields: ["product_id"] },
-      { unique: true, fields: ["pancake_variation_id"] },
       { fields: ["sku"] },
     ],
   },

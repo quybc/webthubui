@@ -8,6 +8,29 @@ import { listPublicDiscounts } from "@/features/promotion/api/promotion.api";
 export default function HomeVouchers() {
   const [vouchers, setVouchers] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [savedCodes, setSavedCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("saved_vouchers");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setSavedCodes(parsed);
+      }
+    } catch {}
+  }, []);
+
+  const handleSaveVoucher = (code: string) => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setSavedCodes((prev) => {
+      if (prev.includes(code)) return prev;
+      const next = [...prev, code];
+      try {
+        localStorage.setItem("saved_vouchers", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -98,15 +121,22 @@ export default function HomeVouchers() {
 
               {/* Right side copy button */}
               <div className="flex items-center pl-3 border-l border-dashed border-neutral-200">
-                <button 
-                  onClick={() => {
-                    navigator.clipboard.writeText(v.code);
-                    alert("Đã sao chép mã: " + v.code);
-                  }}
-                  className="rounded-xl bg-primary hover:bg-[#12372d] px-3.5 py-2 text-[10px] font-black text-white transition whitespace-nowrap"
-                >
-                  LƯU MÃ
-                </button>
+                {(() => {
+                  const isSaved = savedCodes.includes(v.code);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => handleSaveVoucher(v.code)}
+                      className={`rounded-xl px-3.5 py-2 text-[10px] font-black transition whitespace-nowrap ${
+                        isSaved
+                          ? "border border-primary/40 bg-emerald-50 text-primary"
+                          : "bg-primary text-white hover:bg-[#12372d]"
+                      }`}
+                    >
+                      {isSaved ? "ĐÃ LƯU" : "LƯU MÃ"}
+                    </button>
+                  );
+                })()}
               </div>
             </article>
           );

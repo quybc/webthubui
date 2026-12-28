@@ -83,7 +83,8 @@ export type AdminUser = {
   gender: string | null;
   total_orders: number;
   total_spending: number;
-  customer_level: "Silver" | "Gold" | "Platinum";
+  customer_level: string;
+  points?: number;
   latest_application: {
     id: number;
     company_name: string;

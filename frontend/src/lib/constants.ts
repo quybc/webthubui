@@ -6,6 +6,6 @@ export const APP_ROUTES = {
   CART: "/cart",
   CHECKOUT: "/checkout",
   ACCOUNT: "/account",
-  ADMIN: "/admin",
+  ADMIN: "/quan-li-thu-bui-shop",
 } as const;
 

@@ -1,18 +1,53 @@
+const { Op } = require("sequelize");
 const userRepository = require("../repositories/user.repository");
-const { PancakeCustomer, Profile } = require("../models");
+const { Order, SystemSetting } = require("../models");
 const AppError = require("../utils/appError");
 
+const LOYALTY_KEYS = [
+  "LOYALTY_VND_PER_POINT",
+  "LOYALTY_POINTS_PER_UNIT",
+  "LOYALTY_TIER_BRONZE_MIN",
+  "LOYALTY_TIER_SILVER_MIN",
+  "LOYALTY_TIER_DIAMOND_MIN",
+  "LOYALTY_START_AT",
+];
+
+const getLoyaltyConfig = async () => {
+  const rows = await SystemSetting.findAll({ where: { key: LOYALTY_KEYS } });
+  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const num = (key, fallback) => {
+    const parsed = Number(map[key]);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+  };
+  const rawStart = String(map.LOYALTY_START_AT || "").trim();
+  const parsedStart = rawStart ? new Date(rawStart) : null;
+  const startAt = parsedStart && !Number.isNaN(parsedStart.getTime()) ? parsedStart : null;
+
+  return {
+    vndPerPoint: Math.max(1, num("LOYALTY_VND_PER_POINT", 10000)),
+    pointsPerUnit: Math.max(0, num("LOYALTY_POINTS_PER_UNIT", 1)),
+    bronzeMin: num("LOYALTY_TIER_BRONZE_MIN", 0),
+    silverMin: num("LOYALTY_TIER_SILVER_MIN", 100),
+    diamondMin: num("LOYALTY_TIER_DIAMOND_MIN", 500),
+    startAt,
+  };
+};
+
+const resolveTier = (points, cfg) => {
+  if (points >= cfg.diamondMin) return "Kim Cương";
+  if (points >= cfg.silverMin) return "Bạc";
+  return "Đồng";
+};
+
 /**
- * Tính toán và cập nhật hạng thành viên VIP cho một user cụ thể
- * @param {number} userId - ID của User cần tính toán
- * @returns {Promise<object>} - Trả về thông tin VIP đã được cập nhật
+ * Tính toán điểm tích lũy và cập nhật hạng thành viên từ các đơn hàng completed.
+ * Nếu có cấu hình LOYALTY_START_AT thì chỉ cộng điểm cho đơn tạo từ thời điểm đó trở đi.
  */
 const recalculateUserLevel = async (userId) => {
   if (!userId) {
     throw new AppError("User ID là bắt buộc", 400);
   }
 
-  // 1. Lấy thông tin User và Profile
   const user = await userRepository.findById(userId);
   if (!user) {
     throw new AppError("Không tìm thấy người dùng", 404);
@@ -23,54 +58,46 @@ const recalculateUserLevel = async (userId) => {
     throw new AppError("Không tìm thấy thông tin Profile của người dùng", 404);
   }
 
-  // 2. Lấy thống kê đơn hàng trên Web (Chỉ tính các đơn hàng completed)
+  const cfg = await getLoyaltyConfig();
   const orderSummaries = await userRepository.getOrderSummariesByUserIds([userId]);
   const orderSummary = orderSummaries[0];
-  const webOrders = orderSummary ? Number(orderSummary.total_orders) : 0;
-  const webSpending = orderSummary ? Number(orderSummary.total_spending || 0) : 0;
+  const totalOrders = orderSummary ? Number(orderSummary.total_orders) : 0;
+  const totalSpending = orderSummary ? Number(orderSummary.total_spending || 0) : 0;
 
-  // 3. Lấy dữ liệu Pancake tương ứng theo số điện thoại (nếu có và đã được phê duyệt)
-  const phone = profile.phone?.trim();
-  let pancakeOrders = 0;
-  let pancakeSpending = 0;
-
-  if (phone) {
-    const pancakeCust = await PancakeCustomer.findOne({
-      where: { phone, is_approved: true }
+  let eligibleSpending = totalSpending;
+  if (cfg.startAt) {
+    const sum = await Order.sum("total_amount", {
+      where: {
+        user_id: userId,
+        status: "completed",
+        created_at: { [Op.gte]: cfg.startAt },
+      },
     });
-    if (pancakeCust) {
-      pancakeOrders = Number(pancakeCust.order_count || 0);
-      pancakeSpending = Number(pancakeCust.purchased_amount || 0);
-    }
+    eligibleSpending = Number(sum || 0);
   }
 
-  // 4. Cộng dồn số liệu Web + Pancake
-  const totalOrders = webOrders + pancakeOrders;
-  const totalSpending = webSpending + pancakeSpending;
+  const points = Math.floor(eligibleSpending / cfg.vndPerPoint) * cfg.pointsPerUnit;
+  const customerLevel = resolveTier(points, cfg);
 
-  // 5. Xác định hạng thành viên
-  let customerLevel = "Silver";
-  if (totalSpending >= 20000000) {
-    customerLevel = "Platinum";
-  } else if (totalSpending >= 5000000) {
-    customerLevel = "Gold";
-  }
-
-  // 6. Cập nhật trực tiếp vào bảng profiles
   await profile.update({
     customer_level: customerLevel,
+    points,
     accumulated_spending: totalSpending,
-    total_orders: totalOrders
+    total_orders: totalOrders,
   });
 
   return {
     userId,
     customerLevel,
+    points,
     accumulatedSpending: totalSpending,
-    totalOrders
+    eligibleSpending,
+    totalOrders,
   };
 };
 
 module.exports = {
-  recalculateUserLevel
+  getLoyaltyConfig,
+  resolveTier,
+  recalculateUserLevel,
 };

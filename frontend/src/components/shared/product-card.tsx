@@ -64,7 +64,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
-    <article className="group overflow-hidden rounded-lg border border-[#dbe7e4] bg-white transition hover:-translate-y-0.5 hover:shadow-sm">
+    <article className="group flex h-full flex-col overflow-hidden rounded-lg border border-[#dbe7e4] bg-white transition hover:-translate-y-0.5 hover:shadow-sm">
       <Link href={productDetailPath} className="relative block bg-white p-2 sm:p-3">
         <div className="relative h-32 xs:h-36 sm:h-40 md:h-48 w-full">
           {discountPercent ? (
@@ -97,7 +97,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           />
         </div>
       </Link>
-      <div className="space-y-1.5 p-2 sm:p-3 sm:space-y-2">
+      <div className="flex flex-1 flex-col gap-1.5 p-2 sm:p-3 sm:gap-2">
         <p className="text-[10px] sm:text-xs font-medium uppercase tracking-wide text-neutral-500">{product.brand}</p>
         <Link
           href={productDetailPath}
@@ -115,29 +115,30 @@ export default function ProductCard({ product }: ProductCardProps) {
             </span>
           ) : null}
         </div>
-        {pricing.useWholesalePrice ? <p className="text-[10px] sm:text-[11px] text-[#1f6a52] font-medium">Giá khách sỉ</p> : null}
-        <div className="flex items-center justify-between text-[10px] sm:text-xs text-neutral-500">
-          <p>⭐ {product.rating}</p>
-          <p>Đã bán {product.sold}</p>
+        <div className="mt-auto space-y-1.5 pt-1 sm:space-y-2">
+          <div className="flex items-center justify-between text-[10px] sm:text-xs text-neutral-500">
+            <p>⭐ {product.rating}</p>
+            <p>Đã bán {product.sold}</p>
+          </div>
+          <button
+            suppressHydrationWarning
+            type="button"
+            onClick={handleAddToCart}
+            disabled={addToCartMutation.isPending || added}
+            className={`flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white transition disabled:pointer-events-none hover:cursor-pointer ${
+              added ? "bg-emerald-600" : "bg-primary hover:opacity-90"
+            }`}
+          >
+            {added ? <Check size={14} /> : <ShoppingCart size={14} />}
+            <span>
+              {added
+                ? "Đã thêm"
+                : addToCartMutation.isPending
+                ? "Đang thêm..."
+                : "Thêm vào giỏ"}
+            </span>
+          </button>
         </div>
-        <button
-          suppressHydrationWarning
-          type="button"
-          onClick={handleAddToCart}
-          disabled={addToCartMutation.isPending || added}
-          className={`flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white transition disabled:pointer-events-none hover:cursor-pointer ${
-            added ? "bg-emerald-600" : "bg-primary hover:opacity-90"
-          }`}
-        >
-          {added ? <Check size={14} /> : <ShoppingCart size={14} />}
-          <span>
-            {added
-              ? "Đã thêm"
-              : addToCartMutation.isPending
-              ? "Đang thêm..."
-              : "Thêm vào giỏ"}
-          </span>
-        </button>
       </div>
     </article>
   );

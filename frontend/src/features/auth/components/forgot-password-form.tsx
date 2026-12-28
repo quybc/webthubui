@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, KeyRound, Loader2, Lock, MessageCircleQuestion, Phone } from "lucide-react";
 import { ApiClientError, forgotPassword, resetPassword, verifyResetOtp } from "@/features/auth/api/auth.api";
+import { setAuthSession } from "@/lib/auth";
+import { useAuthStore } from "@/features/auth/store/use-auth-store";
 
 const ZALO_OA_URL = "https://zalo.me/3940307219464861732";
 
@@ -46,6 +49,9 @@ const getSupportMessage = (error: ApiClientError | Error) => {
 };
 
 export default function ForgotPasswordForm() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { login } = useAuthStore();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [phone, setPhone] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -115,10 +121,27 @@ export default function ForgotPasswordForm() {
 
   const resetPasswordMutation = useMutation({
     mutationFn: resetPassword,
-    onSuccess: () => {
-      setStep(4);
+    onSuccess: (data) => {
       setErrorMsg("");
       setSupportMsg("");
+      if (data?.token && data?.user) {
+        setAuthSession(
+          data.token,
+          data.user.role,
+          Boolean(data.user.wholesale_approved),
+          data.user.permissions || [],
+          Boolean(data.user.is_super_admin),
+        );
+        queryClient.clear();
+        login();
+        if ((data.user.permissions || []).includes("admin.access") || Boolean(data.user.is_super_admin)) {
+          router.replace("/quan-li-thu-bui-shop");
+          return;
+        }
+        router.replace("/");
+        return;
+      }
+      setStep(4);
     },
     onError: (error: ApiClientError | Error) => {
       setErrorMsg(error.message || "Đặt lại mật khẩu thất bại. Vui lòng thử lại.");

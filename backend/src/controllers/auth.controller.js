@@ -9,20 +9,9 @@ const validateRegisterPayload = (payload) => {
   const full_name = String(payload?.full_name || "").trim();
   const phone = String(payload?.phone || "").trim();
   const password = String(payload?.password || "");
-  const customer_type = String(payload?.customer_type || "").trim().toLowerCase();
-  const company_name = String(payload?.company_name || "").trim();
 
   if (!full_name || !phone || !password) {
     return "full_name, phone, password are required";
-  }
-
-  if (!customer_type) return "customer_type is required";
-  if (!CUSTOMER_TYPES.includes(customer_type)) {
-    return "customer_type must be one of: retail, wholesale";
-  }
-
-  if (customer_type === "wholesale" && !company_name) {
-    return "company_name is required for wholesale customer";
   }
 
   return null;
@@ -128,9 +117,38 @@ const resetPassword = async (req, res, next) => {
   }
 };
 
+const sendRegisterOtp = async (req, res, next) => {
+  try {
+    const { phone } = req.body || {};
+    const result = await authService.sendRegisterOtp(phone);
+    return sendSuccess(res, result, "OTP sent to your Zalo number", 200);
+  } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "register_send_otp", code: err?.code || null });
+    }
+    return next(err);
+  }
+};
+
+const verifyRegisterOtp = async (req, res, next) => {
+  try {
+    const { phone, otp_code } = req.body || {};
+    const result = await authService.verifyRegisterOtp({ phone, otp_code });
+    await clearAuthFailureState(req);
+    return sendSuccess(res, result, "OTP verified", 200);
+  } catch (err) {
+    if (err?.statusCode >= 400 && err?.statusCode < 500) {
+      await registerAuthFailure(req, { action: "register_verify_otp", code: err?.code || null });
+    }
+    return next(err);
+  }
+};
+
 module.exports = {
   register,
   login,
+  sendRegisterOtp,
+  verifyRegisterOtp,
   requestAccountActivationOtp,
   activateAccount,
   logout,

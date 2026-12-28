@@ -10,6 +10,7 @@ router.post("/orders", authenticate, orderController.createOrder);
 router.get("/orders", authenticate, orderController.getOrders);
 router.get("/admin/dashboard-stats", authenticate, authorizePermissions(PERMISSIONS.DASHBOARD_VIEW), orderController.getDashboardStats);
 router.get("/orders/:id", authenticate, orderController.getOrderById);
+router.post("/orders/:id/cancel", authenticate, orderController.cancelOrder);
 router.put("/orders/:id/status", authenticate, orderController.updateOrderStatus);
 
 module.exports = router;

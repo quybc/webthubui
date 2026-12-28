@@ -112,7 +112,6 @@ const toProductResponse = (product, requester) => {
       ? product.ProductVariants.map((variant) => ({
           id: variant.id,
           product_id: variant.product_id,
-          pancake_variation_id: variant.pancake_variation_id,
           sku: variant.sku,
           barcode: variant.barcode,
           option_values: parseJsonArray(variant.option_values),

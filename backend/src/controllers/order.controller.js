@@ -73,6 +73,15 @@ const updateOrderStatus = async (req, res, next) => {
   }
 };
 
+const cancelOrder = async (req, res, next) => {
+  try {
+    const result = await orderService.cancelMyOrder(req.params.id, req.user);
+    return sendSuccess(res, result, "Đã hủy đơn hàng thành công", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 const getDashboardStats = async (req, res, next) => {
   try {
     const stats = await orderService.getDashboardStats();
@@ -90,6 +99,7 @@ module.exports = {
   createOrder,
   getOrders,
   getOrderById,
+  cancelOrder,
   updateOrderStatus,
   getDashboardStats,
 };

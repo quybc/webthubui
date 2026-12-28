@@ -25,8 +25,6 @@ const Product = sequelize.define(
     images: { type: DataTypes.TEXT, allowNull: true },
     cover_image: { type: DataTypes.STRING(255), allowNull: true },
     source: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "WEB" },
-    pancake_product_id: { type: DataTypes.STRING(100), allowNull: true },
-    pancake_last_synced_at: { type: DataTypes.DATE, allowNull: true },
     is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   },
   {

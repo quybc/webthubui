@@ -196,24 +196,6 @@ const ensureProductsSchemaCompatibility = async () => {
     });
   }
 
-  if (!columns.pancake_product_id) {
-    await qi.addColumn("products", "pancake_product_id", {
-      type: DataTypes.STRING(100),
-      allowNull: true,
-    });
-  }
-
-  if (!columns.pancake_last_synced_at) {
-    await qi.addColumn("products", "pancake_last_synced_at", {
-      type: DataTypes.DATE,
-      allowNull: true,
-    });
-  }
-
-  await qi.addIndex("products", ["pancake_product_id"], {
-    name: "products_pancake_product_id_idx",
-  }).catch(() => {});
-
   await qi.sequelize.query(
     "UPDATE products SET original_price = LEAST(price_retail, price_wholesale) WHERE original_price IS NULL",
   );
@@ -432,92 +414,12 @@ const ensureWholesaleApplicationsSchemaCompatibility = async () => {
   await ensureColumn("reviewed_by", { type: DataTypes.INTEGER, allowNull: true });
 };
 
-const ensurePancakeCustomersSchemaCompatibility = async () => {
-  try {
-    const qi = sequelize.getQueryInterface();
-    const columns = await qi.describeTable("pancake_customers");
-
-    const ensureColumn = async (target, options) => {
-      if (columns[target]) return;
-      await qi.addColumn("pancake_customers", target, options);
-    };
-
-    await ensureColumn("order_count", { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 });
-    await ensureColumn("purchased_amount", { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0.00 });
-    await ensureColumn("last_order_at", { type: DataTypes.DATE, allowNull: true });
-    await ensureColumn("inserted_at", { type: DataTypes.DATE, allowNull: true });
-    await ensureColumn("is_approved", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
-    await ensureColumn("phone_normalized", { type: DataTypes.STRING(20), allowNull: true });
-    await ensureColumn("sync_status", { type: DataTypes.STRING(30), allowNull: false, defaultValue: "draft" });
-    await ensureColumn("sync_note", { type: DataTypes.TEXT, allowNull: true });
-    await ensureColumn("is_active", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true });
-    if (columns.phone) {
-      await qi.changeColumn("pancake_customers", "phone", {
-        type: DataTypes.STRING(50),
-        allowNull: true,
-      }).catch(() => {});
-    }
-    await qi.addIndex("pancake_customers", ["phone_normalized"], {
-      unique: true,
-      name: "pancake_customers_phone_normalized_unique",
-    }).catch(() => {});
-    await qi.addIndex("pancake_customers", ["sync_status"], {
-      name: "pancake_customers_sync_status_idx",
-    }).catch(() => {});
-  } catch (err) {
-    // Table doesn't exist or other error, safe to ignore since sync() is called first
-  }
-};
-
-const ensurePancakeSyncTasksSchemaCompatibility = async () => {
-  try {
-    const qi = sequelize.getQueryInterface();
-    await qi.createTable("pancake_sync_tasks", {
-      id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true, allowNull: false },
-      task_id: { type: DataTypes.STRING(100), allowNull: false, unique: true },
-      task_type: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "customers" },
-      status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "running" },
-      filter_months: { type: DataTypes.STRING(20), allowNull: true },
-      current_page: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      total_pages: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      processed: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      inserted: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      updated: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      skipped: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      valid_phone_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      invalid_phone_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      duplicate_phone_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      staged_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      approved_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      merged_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      has_more: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-      last_checkpoint_at: { type: DataTypes.DATE, allowNull: true },
-      summary_stats: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
-      error_log: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
-      created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
-      updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
-    }).catch(() => {});
-    const columns = await qi.describeTable("pancake_sync_tasks").catch(() => ({}));
-    if (columns && !columns.task_type) {
-      await qi.addColumn("pancake_sync_tasks", "task_type", {
-        type: DataTypes.STRING(30),
-        allowNull: false,
-        defaultValue: "customers",
-      }).catch(() => {});
-    }
-    await qi.addIndex("pancake_sync_tasks", ["task_type"], {
-      name: "pancake_sync_tasks_task_type_idx",
-    }).catch(() => {});
-  } catch (err) {}
-};
-
-const ensurePancakeProductsSchemaCompatibility = async () => {
+const ensureProductVariantsSchemaCompatibility = async () => {
   try {
     const qi = sequelize.getQueryInterface();
     await qi.createTable("product_variants", {
       id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true, allowNull: false },
       product_id: { type: DataTypes.INTEGER, allowNull: false },
-      pancake_variation_id: { type: DataTypes.STRING(100), allowNull: true, unique: true },
       sku: { type: DataTypes.STRING(100), allowNull: true },
       barcode: { type: DataTypes.STRING(100), allowNull: true },
       option_values: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
@@ -525,36 +427,6 @@ const ensurePancakeProductsSchemaCompatibility = async () => {
       stock: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       last_synced_at: { type: DataTypes.DATE, allowNull: true },
-      created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
-      updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
-    }).catch(() => {});
-
-    await qi.createTable("pancake_product_staging", {
-      id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true, allowNull: false },
-      pancake_product_id: { type: DataTypes.STRING(100), allowNull: false, unique: true },
-      mapped_product_id: { type: DataTypes.INTEGER, allowNull: true },
-      name: { type: DataTypes.STRING(255), allowNull: false },
-      source_category_id: { type: DataTypes.STRING(100), allowNull: true },
-      source_category_name: { type: DataTypes.STRING(190), allowNull: true },
-      variation_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      active_variation_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      retail_price_min: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
-      stock_total: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "pending_mapping" },
-      sync_note: { type: DataTypes.TEXT, allowNull: true },
-      raw_payload: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
-      last_fetched_at: { type: DataTypes.DATE, allowNull: true },
-      last_approved_at: { type: DataTypes.DATE, allowNull: true },
-      created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
-      updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
-    }).catch(() => {});
-
-    await qi.createTable("pancake_product_category_mappings", {
-      id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true, allowNull: false },
-      source_category_id: { type: DataTypes.STRING(100), allowNull: false, unique: true },
-      source_category_name: { type: DataTypes.STRING(190), allowNull: true },
-      category_id: { type: DataTypes.INTEGER, allowNull: false },
-      is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
       updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
     }).catch(() => {});
@@ -571,7 +443,8 @@ const ensureLoyaltyProfilesSchemaCompatibility = async () => {
       await qi.addColumn("profiles", target, options);
     };
 
-    await ensureColumn("customer_level", { type: DataTypes.STRING(50), allowNull: false, defaultValue: "Silver" });
+    await ensureColumn("customer_level", { type: DataTypes.STRING(50), allowNull: false, defaultValue: "Đồng" });
+    await ensureColumn("points", { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 });
     await ensureColumn("accumulated_spending", { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0.00 });
     await ensureColumn("total_orders", { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 });
   } catch (err) {
@@ -590,13 +463,12 @@ const ensureCustomerMasterSchemaCompatibility = async () => {
     };
 
     await ensureColumn("phone_normalized", { type: DataTypes.STRING(20), allowNull: true });
-    await ensureColumn("source", { type: DataTypes.STRING(20), allowNull: false, defaultValue: "PANCAKE" });
+    await ensureColumn("source", { type: DataTypes.STRING(20), allowNull: false, defaultValue: "WEB" });
     await ensureColumn("has_web_account", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
     await ensureColumn("activation_status", { type: DataTypes.STRING(20), allowNull: false, defaultValue: "synced_only" });
     await ensureColumn("activation_invited_at", { type: DataTypes.DATE, allowNull: true });
     await ensureColumn("activated_at", { type: DataTypes.DATE, allowNull: true });
     await ensureColumn("web_user_id", { type: DataTypes.INTEGER, allowNull: true });
-    await ensureColumn("pancake_customer_id", { type: DataTypes.STRING(100), allowNull: true });
     await ensureColumn("zalo_opt_in_status", { type: DataTypes.STRING(20), allowNull: false, defaultValue: "unknown" });
     await ensureColumn("can_receive_zalo_campaign", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true });
     await ensureColumn("do_not_contact", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
@@ -773,9 +645,7 @@ const start = async () => {
   await sequelize.authenticate();
   // Pre-sync compatibility: add newly introduced columns on legacy tables
   // before Sequelize evaluates model indexes during sync().
-  await ensurePancakeCustomersSchemaCompatibility();
-  await ensurePancakeSyncTasksSchemaCompatibility();
-  await ensurePancakeProductsSchemaCompatibility();
+  await ensureProductVariantsSchemaCompatibility();
   await ensureCustomerMasterSchemaCompatibility();
   await ensureMessageTemplateBindingsSchemaCompatibility();
   await ensureOtpVerificationSchemaCompatibility();
@@ -834,12 +704,6 @@ const start = async () => {
     await userRepository.replaceUserPermissions(adminUserId, permissionIds);
     await customerMasterService.syncFromWebUserId(adminUserId).catch(() => {});
   }
-
-  // Khởi chạy các tác vụ sync Pancake chạy nền định kỳ
-  const pancakeService = require("./services/pancake.service");
-  const pancakeProductService = require("./services/pancakeProduct.service");
-  pancakeService.initIntervalJobs();
-  pancakeProductService.initIntervalJobs();
 
   app.listen(env.port, () => {
     process.stdout.write(`Server running on port ${env.port}\n`);

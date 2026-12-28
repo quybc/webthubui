@@ -17,7 +17,7 @@ export default function ActivateAccountPage() {
           <p className="text-sm font-semibold uppercase text-primary">Khách Hàng Đã Mua</p>
           <h1 className="text-3xl font-bold text-foreground">Kích hoạt để nhận quyền lợi thành viên</h1>
           <p className="text-sm text-neutral-600">
-            Nếu số điện thoại của bạn đã có đơn hàng từ Pancake hoặc tại shop, bạn có thể kích hoạt tài khoản để xem điểm,
+            Nếu số điện thoại của bạn đã có đơn hàng tại shop, bạn có thể kích hoạt tài khoản để xem điểm,
             theo dõi đơn hàng và nhận ưu đãi cá nhân hóa.
           </p>
           <ul className="space-y-2 text-sm text-neutral-700">

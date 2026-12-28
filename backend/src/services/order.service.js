@@ -155,8 +155,15 @@ const normalizeItems = (items) => {
     .filter((it) => it.product_id && it.quantity > 0);
 };
 
+const formatPrefixedCode = (prefix, raw) => {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  return /^\d+$/.test(value) ? `${prefix}${value.padStart(6, "0")}` : value;
+};
+
 const estimateCustomerCode = (order) =>
-  String(
+  formatPrefixedCode(
+    "KH",
     order?.User?.id ||
       order?.user_id ||
       order?.User?.Profile?.user_id ||
@@ -337,30 +344,47 @@ const updateOrderStatus = async (orderId, status, requester) => {
   } catch (_err) {}
   customerMasterService.syncFromWebUserId(order.user_id).catch(() => {});
 
-  if (status === "completed") {
+  if (status === "completed" && order.status !== "completed") {
     const updatedOrder = await orderRepository.findOrderById(orderId);
-    const zaloConfig = await zaloService.getZaloConfig();
+    const loyaltyCfg = await loyaltyService.getLoyaltyConfig();
+    const orderPrice = Number(updatedOrder?.total_amount || 0);
+    const earnedPoint = Math.floor(orderPrice / loyaltyCfg.vndPerPoint) * loyaltyCfg.pointsPerUnit;
     const totalPoint = loyaltySnapshot
-      ? zaloService.calculatePoints(loyaltySnapshot.accumulatedSpending, zaloConfig)
-      : zaloService.calculatePoints(updatedOrder?.User?.Profile?.accumulated_spending || updatedOrder?.total_amount || 0, zaloConfig);
+      ? loyaltySnapshot.points
+      : Number(updatedOrder?.User?.Profile?.points || 0);
 
     zaloService.sendDeliveryCompletedMessage({
       source: "WEB",
       source_event_key: `WEB:${orderId}:delivery_completed_points`,
-      order_code: orderId,
+      order_code: formatPrefixedCode("DH", orderId),
       phone: updatedOrder?.User?.Profile?.phone,
-      customer_name: updatedOrder?.User?.Profile?.full_name || "Khach hang",
+      customer_name: updatedOrder?.User?.Profile?.full_name || "Quý khách",
       customer_code: estimateCustomerCode(updatedOrder),
       order_date: new Date(updatedOrder?.updatedAt || updatedOrder?.createdAt || Date.now()).toLocaleDateString("vi-VN"),
-      price: Number(updatedOrder?.total_amount || 0),
+      price: orderPrice,
+      point: earnedPoint,
       total_point: totalPoint,
-      note: "Don hang da giao thanh cong.",
+      note: "Cảm ơn quý khách!",
     }).catch((err) => {
       console.error("[ZALO] Failed to send delivery completed notification:", err);
     });
   }
 
-  return { id: orderId, status };
+  return { id: orderId, status, loyalty: loyaltySnapshot };
+};
+
+const cancelMyOrder = async (orderId, requester) => {
+  const order = await orderRepository.findOrderById(orderId);
+  if (!order) throw new AppError("Không tìm thấy đơn hàng", 404);
+  if (order.user_id !== requester.id) throw new AppError("Forbidden", 403);
+  if (order.status !== "pending") {
+    throw new AppError(
+      "Đơn hàng đã được xác nhận, không thể tự hủy. Quý khách vui lòng liên hệ nhân viên để được hỗ trợ.",
+      400,
+    );
+  }
+  await orderRepository.updateOrderStatus(orderId, "cancelled");
+  return { id: Number(orderId), status: "cancelled" };
 };
 
 const getDashboardStats = async () => {
@@ -380,6 +404,7 @@ const getDashboardStats = async () => {
     .filter(o => o.status !== "cancelled")
     .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
   const todayOrders = ordersToday.length;
+  const pendingOrders = orders.filter(o => o.status === "pending").length;
 
   // 3. Weekly revenue growth (last 7 days breakdown)
   const dailyRevenue = [];
@@ -447,6 +472,7 @@ const getDashboardStats = async () => {
   return {
     todayRevenue,
     todayOrders,
+    pendingOrders,
     totalUsers: userStats.totalUsers,
     pendingWholesaleApplications: userStats.pendingWholesaleApplications,
     dailyRevenue,
@@ -465,5 +491,6 @@ module.exports = {
   listOrders,
   getOrder,
   updateOrderStatus,
+  cancelMyOrder,
   getDashboardStats,
 };

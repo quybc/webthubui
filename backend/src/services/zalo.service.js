@@ -920,6 +920,7 @@ class ZaloService {
     customer_code,
     order_date,
     price,
+    point: providedPoint,
     total_point,
     note,
   }) {
@@ -936,7 +937,9 @@ class ZaloService {
     }
 
     const config = await this.getZaloConfig();
-    const point = this.calculatePoints(price, config);
+    const point = providedPoint !== undefined && Number.isFinite(Number(providedPoint))
+      ? Math.max(0, Number(providedPoint))
+      : this.calculatePoints(price, config);
     const payloadContext = {
       customer_name: customer_name || "Khach hang",
       customer_code: customer_code || "",
@@ -945,7 +948,7 @@ class ZaloService {
       price: Math.round(Number(price || 0)),
       point,
       total_point: Math.max(0, Number(total_point || 0)),
-      note: note || "Cam on ban da mua hang tai SHOP THU BUI.",
+      note: String(note || "Cảm ơn quý khách!").slice(0, 25),
     };
 
     const preview = await this.previewBindingPayload({

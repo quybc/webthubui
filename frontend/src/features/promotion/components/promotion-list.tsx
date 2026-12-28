@@ -50,13 +50,7 @@ const getStatusBadge = (status: string, is_active: boolean) => {
   }
 };
 
-const getSegmentBadge = (segment: string) => {
-  switch (segment) {
-    case "wholesale": return "Sỉ";
-    case "retail": return "Lẻ";
-    default: return "Tất cả";
-  }
-};
+const getSegmentBadge = (_segment: string) => "Tất cả";
 
 export default function PromotionList({ onEdit, onCreate }: PromotionListProps) {
   const [promotions, setPromotions] = useState<Promotion[]>([]);

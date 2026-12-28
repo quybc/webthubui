@@ -2,18 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, FileText, History, Megaphone, Settings } from "lucide-react";
+import { FileText, History, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ZnsToastProvider } from "./zns-toast";
 import AdminSidebar from "@/features/admin/components/admin-sidebar";
 
 const navItems = [
-  { href: "/admin/zns", label: "Tổng quan", icon: BarChart3 },
-  { href: "/admin/zns/automations", label: "Tự động", icon: Bot },
-  { href: "/admin/zns/templates", label: "Mẫu Template", icon: FileText },
-  { href: "/admin/zns/messages", label: "Lịch sử gửi", icon: History },
-  { href: "/admin/zns/campaigns", label: "Chiến dịch", icon: Megaphone },
-  { href: "/admin/zns/settings", label: "Cấu hình", icon: Settings },
+  { href: "/quan-li-thu-bui-shop/zns/templates", label: "Mẫu Template", icon: FileText },
+  { href: "/quan-li-thu-bui-shop/zns/messages", label: "Lịch sử gửi", icon: History },
+  { href: "/quan-li-thu-bui-shop/zns/settings", label: "Cấu hình", icon: Settings },
 ];
 
 export function ZnsAdminShell({ children }: { children: React.ReactNode }) {
@@ -41,7 +38,7 @@ export function ZnsAdminShell({ children }: { children: React.ReactNode }) {
                     </h1>
                   </div>
                   <Link
-                    href="/admin"
+                    href="/quan-li-thu-bui-shop"
                     className="inline-flex items-center gap-1 text-xs font-bold text-[#5f766f] hover:text-[#1f6a52] dark:text-slate-400 dark:hover:text-emerald-400"
                   >
                     ← Quay lại Admin

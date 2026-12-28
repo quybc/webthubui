@@ -1,9 +1,22 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { MessageCircle, X, Send, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  ChevronRight,
+  Headphones,
+  Loader2,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { sendChatMessage } from "../api/chat.api";
 import { getPublicFaqs, type FAQItem } from "../api/faq.api";
+
+const ZALO_URL = "https://zalo.me/3940307219464861732";
+const FACEBOOK_URL = "https://www.facebook.com/shopthubui123?locale=vi_VN";
 
 type Message = {
   id: string;
@@ -12,8 +25,43 @@ type Message = {
   time: string;
 };
 
+const URL_REGEX = /(https?:\/\/[^\s<>]+)/g;
+
+const renderMessageText = (text: string, isUser: boolean) =>
+  text.split(URL_REGEX).map((part, idx) => {
+    if (!/^https?:\/\//i.test(part)) return part;
+    const match = part.match(/^(.*?)([.,;:!?)]*)$/);
+    const url = match ? match[1] : part;
+    const trailing = match ? match[2] : "";
+    const isZalo = /zalo\.me/i.test(url);
+    const isFacebook = /facebook\.com|fb\.com/i.test(url);
+    const label = isZalo ? "Chat Zalo ngay ↗" : isFacebook ? "Nhắn Facebook ↗" : url;
+    return (
+      <span key={idx}>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={
+            isUser
+              ? "underline font-semibold text-white"
+              : isZalo
+                ? "inline-flex items-center rounded-md bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-600 underline decoration-blue-300 hover:bg-blue-100"
+                : isFacebook
+                  ? "inline-flex items-center rounded-md bg-sky-50 px-1.5 py-0.5 font-semibold text-[#1877F2] underline decoration-sky-300 hover:bg-sky-100"
+                  : "font-semibold text-primary underline break-all hover:opacity-80"
+          }
+        >
+          {label}
+        </a>
+        {trailing}
+      </span>
+    );
+  });
+
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
+  const [view, setView] = useState<"menu" | "chat">("menu");
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
@@ -38,8 +86,28 @@ export default function ChatWidget() {
 
   // Auto scroll to bottom of chat
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isOpen]);
+    if (view === "chat") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, isOpen, view]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
+
+  const toggleOpen = () => {
+    if (isOpen) {
+      setIsOpen(false);
+    } else {
+      setView("menu");
+      setIsOpen(true);
+    }
+  };
 
   const handleSendMessage = async () => {
     const trimmed = inputValue.trim();
@@ -108,20 +176,178 @@ export default function ChatWidget() {
       <button
         type="button"
         suppressHydrationWarning
-        onClick={() => setIsOpen(!isOpen)}
-        className="fixed right-6 bottom-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
-        aria-label="Mở cửa sổ chat"
+        onClick={toggleOpen}
+        className="fixed right-4 bottom-20 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-transform hover:scale-105 active:scale-95 lg:right-6 lg:bottom-6 lg:z-50 lg:h-14 lg:w-14"
+        aria-label={isOpen ? "Đóng hỗ trợ" : "Mở hỗ trợ"}
+        aria-expanded={isOpen}
       >
         {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
+        {!isOpen && (
+          <span className="absolute top-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-400" />
+        )}
       </button>
 
-      {/* Khung cửa sổ Chat */}
-      {isOpen && (
-        <div className="fixed right-6 bottom-24 z-50 flex h-[500px] w-[360px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl backdrop-blur-sm sm:w-[380px]">
+      {/* Khung cửa sổ Hỗ trợ / Chat */}
+      {isOpen && view === "menu" && (
+        <div
+          role="dialog"
+          aria-label="Hỗ trợ SHOP THU BÙI"
+          className="fixed right-4 bottom-36 z-50 w-[calc(100vw-2rem)] max-w-[360px] overflow-hidden rounded-3xl border border-border bg-white shadow-2xl lg:right-6 lg:bottom-24 lg:w-[360px]"
+        >
+          {/* Header */}
+          <div className="relative overflow-hidden bg-gradient-to-br from-[#0f3d2e] via-primary to-[#2e8a6b] px-5 py-4 text-white">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-10"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(135deg, #fff 0, #fff 1px, transparent 1px, transparent 14px)",
+              }}
+            />
+            <div className="relative flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
+                  <Headphones size={22} />
+                  <span className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-[#0f3d2e] bg-emerald-400" />
+                </div>
+                <div>
+                  <h4 className="text-base font-bold leading-tight">Hỗ trợ SHOP THU BÙI</h4>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-white/90">
+                    <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
+                    Đang trực tuyến
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Đóng cửa sổ hỗ trợ"
+                className="rounded-full p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+          </div>
+
+          {/* Danh sách kênh hỗ trợ */}
+          <div className="space-y-3 p-4">
+            {/* 1. Chat Zalo */}
+            <a
+              href={ZALO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-2xl border border-border bg-white p-3 transition hover:border-blue-200 hover:bg-blue-50/40"
+            >
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0084ff] to-[#0068ff] text-white shadow-sm">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M12 3C6.48 3 2 6.82 2 11.53c0 2.66 1.43 5.04 3.68 6.6L4.8 21l3.64-1.82c1.13.3 2.33.47 3.56.47 5.52 0 10-3.82 10-8.12S17.52 3 12 3Z"
+                    fill="currentColor"
+                  />
+                  <path
+                    d="M9.1 8.9h5.6L9.2 14.3h5.7"
+                    stroke="#0068ff"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-bold text-foreground">Chat Zalo với shop</span>
+                  <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                    NHANH NHẤT
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  Nhắn trực tiếp cho đội ngũ, trả lời nhanh
+                </p>
+              </div>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-500">
+                <ChevronRight size={16} />
+              </span>
+            </a>
+
+            {/* 2. Chat với trợ lý ảo */}
+            <button
+              type="button"
+              onClick={() => setView("chat")}
+              className="flex w-full items-center gap-3 rounded-2xl border border-primary/25 bg-accent/60 p-3 text-left transition hover:border-primary/40 hover:bg-accent"
+            >
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-[#2e8a6b] text-white shadow-sm">
+                <Bot size={24} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-bold text-foreground">Chat với trợ lý ảo</span>
+                  <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                    24/7
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  Giải đáp tự động về sản phẩm, giá và đơn hàng
+                </p>
+              </div>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-white">
+                <ChevronRight size={16} />
+              </span>
+            </button>
+
+            {/* 3. Liên hệ Facebook */}
+            <a
+              href={FACEBOOK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-2xl border border-border bg-white p-3 transition hover:border-indigo-200 hover:bg-indigo-50/40"
+            >
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1877f2] to-[#0c56c2] text-white shadow-sm">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5Z" />
+                </svg>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-bold text-foreground">Liên hệ qua Facebook</span>
+                </div>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  Fanpage chính thức, cập nhật ưu đãi mới
+                </p>
+              </div>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-500">
+                <ChevronRight size={16} />
+              </span>
+            </a>
+
+            {/* Ghi chú bảo mật */}
+            <div className="flex items-center gap-2.5 rounded-2xl bg-accent px-3.5 py-2.5 text-xs text-neutral-600">
+              <ShieldCheck size={18} className="shrink-0 text-primary" />
+              <p>
+                Hỗ trợ <strong className="font-semibold text-foreground">không bao giờ</strong> hỏi
+                mật khẩu hay mã OTP của bạn.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isOpen && view === "chat" && (
+        <div
+          role="dialog"
+          aria-label="Trợ lý ảo Shop Thu Bùi"
+          className="fixed right-4 bottom-36 z-50 flex h-[500px] max-h-[calc(100vh-11rem)] w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl backdrop-blur-sm lg:right-6 lg:bottom-24 lg:w-[380px]"
+        >
           {/* Header */}
           <div className="flex items-center justify-between bg-primary p-4 text-white">
             <div className="flex items-center gap-2">
-              <div className="relative h-8 w-8 rounded-full bg-white/20 p-1 flex items-center justify-center font-bold text-sm">
+              <button
+                type="button"
+                onClick={() => setView("menu")}
+                aria-label="Quay lại kênh hỗ trợ"
+                className="rounded-full p-1 text-white/90 hover:bg-white/15"
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/20 p-1 text-sm font-bold">
                 AI
                 <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-primary bg-green-500" />
               </div>
@@ -132,6 +358,7 @@ export default function ChatWidget() {
             </div>
             <button
               onClick={() => setIsOpen(false)}
+              aria-label="Đóng cửa sổ chat"
               className="rounded-full p-1 text-white/80 hover:bg-white/10"
               type="button"
             >
@@ -153,7 +380,7 @@ export default function ChatWidget() {
                       : "rounded-bl-none bg-white border border-neutral-100 text-foreground"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                  <p className="whitespace-pre-wrap break-words">{renderMessageText(msg.text, msg.role === "user")}</p>
                 </div>
                 <span className="mt-1 text-[10px] text-neutral-400">{msg.time}</span>
               </div>

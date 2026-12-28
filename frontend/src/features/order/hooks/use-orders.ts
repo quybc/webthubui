@@ -6,6 +6,7 @@ export const useOrders = () => {
   return useQuery<Order[]>({
     queryKey: ["orders"],
     queryFn: getOrders,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 };

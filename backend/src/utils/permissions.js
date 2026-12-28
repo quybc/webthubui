@@ -18,7 +18,7 @@ const PERMISSION_DEFINITIONS = [
   { code: PERMISSIONS.CUSTOMERS_DELETE, name: "Xoa khach hang", group: "customers", description: "Xoa vinh vien tai khoan khach hang" },
   { code: PERMISSIONS.SETTINGS_MANAGE, name: "Quan ly cai dat", group: "settings", description: "Quan ly cai dat he thong" },
   { code: PERMISSIONS.CHATBOT_MANAGE, name: "Quan ly chatbot", group: "settings", description: "Cau hinh chatbot va Gemini key" },
-  { code: PERMISSIONS.INTEGRATIONS_MANAGE, name: "Quan ly tich hop", group: "integrations", description: "Pancake, Zalo va cac tich hop" },
+  { code: PERMISSIONS.INTEGRATIONS_MANAGE, name: "Quan ly tich hop", group: "integrations", description: "Zalo va cac tich hop" },
   { code: PERMISSIONS.STAFF_MANAGE, name: "Quan ly staff", group: "staff", description: "Tao, sua va phan quyen staff" },
   { code: PERMISSIONS.SECURITY_VIEW, name: "Xem security center", group: "security", description: "Xem threat activity, secrets health va audit findings" },
   { code: PERMISSIONS.SECURITY_MANAGE, name: "Quan ly security policy", group: "security", description: "Cap nhat rate limit, payload limit va secret policy" },

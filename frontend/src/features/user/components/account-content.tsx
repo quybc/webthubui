@@ -31,10 +31,6 @@ import {
   Check,
 } from "lucide-react";
 
-import { useQuery } from "@tanstack/react-query";
-import { getWholesaleStatus } from "@/features/wholesale/api/wholesale.api";
-import WholesaleUpgradeForm from "@/features/wholesale/components/wholesale-upgrade-form";
-import WholesaleDashboardStatus from "@/features/wholesale/components/wholesale-dashboard-status";
 import {
   useAddresses,
   useCreateAddress,
@@ -49,8 +45,6 @@ const MENU_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   "Đơn hàng": Package,
   "Sổ địa chỉ": MapPin,
   "Sản phẩm yêu thích": Heart,
-  "Đăng ký Khách sỉ": Award,
-  "Hồ sơ Khách sỉ": Award,
   "Quản lý web": Settings,
   "Đăng xuất": LogOut,
 };
@@ -463,16 +457,15 @@ export default function AccountContent() {
   const { logout } = useAuthStore();
 
   const [isEditing, setIsEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState<"profile" | "orders" | "wholesale" | "addresses" | "favorites">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "orders" | "addresses" | "favorites">("profile");
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
-  const [forceShowForm, setForceShowForm] = useState(false);
 
-  const { data: wholesaleStatus, isLoading: isLoadingWholesale, refetch: refetchWholesale } = useQuery({
-    queryKey: ["wholesale-status", profile?.email],
-    queryFn: () => getWholesaleStatus(profile?.email || ""),
-    enabled: !!profile?.email,
-    retry: false,
-  });
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "profile" || tab === "orders" || tab === "addresses" || tab === "favorites") {
+      setActiveTab(tab);
+    }
+  }, []);
 
   const {
     register,
@@ -528,14 +521,12 @@ export default function AccountContent() {
       setSelectedOrderId(null);
     } else if (item === "Thông tin cá nhân") {
       setActiveTab("profile");
-    } else if (item === "Đăng ký Khách sỉ" || item === "Hồ sơ Khách sỉ") {
-      setActiveTab("wholesale");
     } else if (item === "Sổ địa chỉ") {
       setActiveTab("addresses");
     } else if (item === "Sản phẩm yêu thích") {
       setActiveTab("favorites");
     } else if (item === "Quản lý web") {
-      router.push("/admin");
+      router.push("/quan-li-thu-bui-shop");
     }
   };
 
@@ -549,9 +540,6 @@ export default function AccountContent() {
           "Đơn hàng",
           "Sổ địa chỉ",
           "Sản phẩm yêu thích",
-          ...(profile?.customer_type === "wholesale" || profile?.role === "WHOLESALE_CUSTOMER"
-            ? ["Hồ sơ Khách sỉ"]
-            : ["Đăng ký Khách sỉ"]),
           ...(profile?.role?.toLowerCase() === "admin" ? ["Quản lý web"] : []),
           "Đăng xuất",
         ].map((item) => {
@@ -559,8 +547,7 @@ export default function AccountContent() {
             (item === "Thông tin cá nhân" && activeTab === "profile") ||
             (item === "Đơn hàng" && activeTab === "orders") ||
             (item === "Sổ địa chỉ" && activeTab === "addresses") ||
-            (item === "Sản phẩm yêu thích" && activeTab === "favorites") ||
-            ((item === "Đăng ký Khách sỉ" || item === "Hồ sơ Khách sỉ") && activeTab === "wholesale");
+            (item === "Sản phẩm yêu thích" && activeTab === "favorites");
           const Icon = MENU_ICONS[item] || User;
           return (
             <button
@@ -581,7 +568,7 @@ export default function AccountContent() {
         })}
       </aside>
 
-      <section className="space-y-6">
+      <section className="space-y-4 pb-6 lg:space-y-6 lg:pb-0">
         {/* Mobile Header & Tabs: Visible only on Mobile */}
         {profile && (
           <div className="lg:hidden space-y-4">
@@ -590,7 +577,16 @@ export default function AccountContent() {
               <div className="flex items-center gap-4">
                 {/* Avatar */}
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-white shadow-sm">
-                  {profile.full_name ? profile.full_name.split(" ").pop()?.substring(0, 2).toUpperCase() : "U"}
+                  {profile.full_name
+                    ? profile.full_name
+                        .trim()
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((w) => w[0])
+                        .join("")
+                        .toUpperCase()
+                    : "U"}
                 </div>
 
                 {/* Info */}
@@ -599,24 +595,13 @@ export default function AccountContent() {
                   <p className="truncate text-xs text-neutral-500">{profile.email}</p>
 
                   {/* Badge */}
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-2xs font-bold border ${
-                        profile.customer_type === "wholesale" || profile.role === "WHOLESALE_CUSTOMER"
-                          ? "bg-primary/20 text-primary border-primary/20"
-                          : "bg-neutral-100 text-neutral-600 border-neutral-200"
-                      }`}
-                    >
-                      {profile.customer_type === "wholesale" || profile.role === "WHOLESALE_CUSTOMER"
-                        ? "Khách Sỉ"
-                        : "Khách Lẻ"}
-                    </span>
-                    {profile.role?.toLowerCase() === "admin" && (
+                  {profile.role?.toLowerCase() === "admin" && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
                       <span className="inline-flex items-center rounded-full bg-red-50 text-red-700 border border-red-100 px-2.5 py-0.5 text-2xs font-bold">
                         Admin
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Logout Button */}
@@ -631,41 +616,47 @@ export default function AccountContent() {
               </div>
             </div>
 
-            {/* Mobile Tab Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-none">
-              {[
-                { label: "Thông tin", tab: "profile", icon: User },
-                { label: "Đơn hàng", tab: "orders", icon: Package },
-                { label: "Địa chỉ", tab: "addresses", icon: MapPin },
-                { label: "Yêu thích", tab: "favorites", icon: Heart },
-                { label: "Khách sỉ", tab: "wholesale", icon: Award },
-                ...(profile?.role?.toLowerCase() === "admin" ? [{ label: "Quản lý web", tab: "admin", icon: Settings }] : []),
-              ].map((item) => {
-                const isActive = activeTab === item.tab;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.tab}
-                    type="button"
-                    onClick={() => {
-                      if (item.tab === "admin") {
-                        handleSidebarClick("Quản lý web");
-                      } else {
-                        setActiveTab(item.tab as any);
+            {/* Mobile Tab Grid — hiện đủ 4 tab trên 1 hàng, không bị cắt chữ */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-white p-1.5 shadow-sm">
+                {[
+                  { label: "Thông tin", tab: "profile", icon: User },
+                  { label: "Đơn hàng", tab: "orders", icon: Package },
+                  { label: "Địa chỉ", tab: "addresses", icon: MapPin },
+                  { label: "Yêu thích", tab: "favorites", icon: Heart },
+                ].map((item) => {
+                  const isActive = activeTab === item.tab;
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.tab}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.tab as "profile" | "orders" | "addresses" | "favorites");
                         setSelectedOrderId(null);
-                      }
-                    }}
-                    className={`flex items-center gap-1.5 shrink-0 rounded-full px-4 py-2 text-xs font-semibold border transition-all cursor-pointer ${
-                      isActive
-                        ? "bg-primary text-white border-primary shadow-sm shadow-primary/20"
-                        : "bg-white border-border text-neutral-600 hover:bg-neutral-50"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 text-[11px] font-bold transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-primary text-white shadow-sm"
+                          : "text-neutral-600 hover:bg-neutral-50"
+                      }`}
+                    >
+                      <Icon className="h-4.5 w-4.5" />
+                      <span className="leading-tight whitespace-nowrap">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {profile?.role?.toLowerCase() === "admin" && (
+                <button
+                  type="button"
+                  onClick={() => handleSidebarClick("Quản lý web")}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-emerald-50 py-2.5 text-xs font-bold text-primary"
+                >
+                  <Settings className="h-4 w-4" />
+                  <span>Vào trang Quản lý web (Admin)</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -798,9 +789,7 @@ export default function AccountContent() {
                       </div>
                       <div>
                         <p className="text-xs text-neutral-500">Hạng thành viên</p>
-                        <p className="font-medium text-primary">
-                          {profile.customer_type === "wholesale" ? "Khách Sỉ" : "Khách Lẻ"}
-                        </p>
+                        <p className="font-medium text-primary">Thành viên</p>
                       </div>
                     </div>
 
@@ -840,9 +829,7 @@ export default function AccountContent() {
                       </div>
                       <div className="py-3 flex justify-between items-center text-sm">
                         <span className="text-neutral-500">Hạng thành viên</span>
-                        <span className="font-bold text-primary text-right">
-                          {profile.customer_type === "wholesale" ? "Khách Sỉ" : "Khách Lẻ"}
-                        </span>
+                        <span className="font-bold text-primary text-right">Thành viên</span>
                       </div>
                     </div>
                   </>
@@ -910,30 +897,6 @@ export default function AccountContent() {
             <OrderDetailView orderId={selectedOrderId} onBack={() => setSelectedOrderId(null)} />
           ) : (
             <OrderListTab onViewDetail={(id) => setSelectedOrderId(id)} />
-          )
-        ) : activeTab === "wholesale" ? (
-          isLoadingWholesale || isLoadingProfile ? (
-            <div className="flex min-h-[250px] items-center justify-center rounded-2xl border border-border bg-white p-5 shadow-sm">
-              <div className="flex animate-pulse items-center gap-3">
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                <p className="text-sm font-medium text-neutral-500">Đang tải dữ liệu hồ sơ...</p>
-              </div>
-            </div>
-          ) : !wholesaleStatus || wholesaleStatus.status === "none" || forceShowForm ? (
-            <WholesaleUpgradeForm
-              userEmail={profile?.email || ""}
-              userFullName={profile?.full_name || ""}
-              prefillData={wholesaleStatus && wholesaleStatus.status !== "none" ? wholesaleStatus : undefined}
-              onSuccess={() => {
-                refetchWholesale();
-                setForceShowForm(false);
-              }}
-            />
-          ) : (
-            <WholesaleDashboardStatus
-              statusData={wholesaleStatus}
-              onReapply={() => setForceShowForm(true)}
-            />
           )
         ) : activeTab === "addresses" ? (
           <AddressBookTab />

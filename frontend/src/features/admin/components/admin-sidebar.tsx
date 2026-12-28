@@ -99,14 +99,14 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
         id: "overview",
         label: "Tổng quan",
         icon: LayoutDashboard,
-        href: "/admin?menu=overview",
+        href: "/quan-li-thu-bui-shop?menu=overview",
         menuKey: "overview",
       },
       {
         id: "orders",
         label: "Đơn hàng & Giao dịch",
         icon: ShoppingBag,
-        href: "/admin?menu=orders",
+        href: "/quan-li-thu-bui-shop?menu=orders",
         menuKey: "orders",
       },
       {
@@ -117,39 +117,39 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
           {
             id: "products_list",
             label: "Tất cả sản phẩm",
-            href: "/admin?menu=products",
+            href: "/quan-li-thu-bui-shop?menu=products",
             menuKey: "products",
           },
           {
             id: "categories",
             label: "Quản lý danh mục",
-            href: "/admin?menu=categories",
+            href: "/quan-li-thu-bui-shop?menu=categories",
             menuKey: "categories",
           },
           {
             id: "brands",
             label: "Quản lý thương hiệu",
-            href: "/admin?menu=brands",
+            href: "/quan-li-thu-bui-shop?menu=brands",
             menuKey: "brands",
           },
         ],
       },
       {
         id: "customers",
-        label: "Khách hàng & B2B",
+        label: "Khách hàng",
         icon: Users,
         submenus: [
           {
             id: "users_list",
-            label: "Khách hàng",
-            href: "/admin?menu=users",
+            label: "Quản lý khách hàng",
+            href: "/quan-li-thu-bui-shop?menu=users",
             menuKey: "users",
           },
           {
-            id: "wholesale_verify",
-            label: "Phê duyệt Khách sỉ B2B",
-            href: "/admin?menu=wholesale_verification",
-            menuKey: "wholesale_verification",
+            id: "loyalty",
+            label: "Hạng & Tích điểm",
+            href: "/quan-li-thu-bui-shop?menu=loyalty",
+            menuKey: "loyalty",
           },
         ],
       },
@@ -161,7 +161,7 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
           {
             id: "staff_list",
             label: "Quản lý nhân viên",
-            href: "/admin?menu=staff",
+            href: "/quan-li-thu-bui-shop?menu=staff",
             menuKey: "staff",
           },
         ],
@@ -174,7 +174,7 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
           {
             id: "promotions",
             label: "Chương trình khuyến mãi",
-            href: "/admin?menu=promotions",
+            href: "/quan-li-thu-bui-shop?menu=promotions",
             menuKey: "promotions",
           },
         ],
@@ -185,22 +185,15 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
         icon: Link2,
         submenus: [
           {
-            id: "pancake",
-            label: "Đồng bộ Pancake",
-            href: "/admin?menu=settings&tab=pancake",
-            menuKey: "settings",
-            settingsTab: "pancake",
-          },
-          {
             id: "zalo",
             label: "Zalo ZNS & Tin nhắn",
-            href: "/admin/zns",
+            href: "/quan-li-thu-bui-shop/zns",
             menuKey: "zalo",
           },
           {
             id: "chatbot",
             label: "Kịch bản Chatbot FAQ",
-            href: "/admin?menu=faqs",
+            href: "/quan-li-thu-bui-shop?menu=faqs",
             menuKey: "faqs",
           },
         ],
@@ -209,64 +202,15 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
         id: "security",
         label: "Security Center",
         icon: Bell,
-        href: "/admin?menu=security",
+        href: "/quan-li-thu-bui-shop?menu=security",
         menuKey: "security",
       },
       {
         id: "settings",
-        label: "Website & Hệ thống",
+        label: "Cài đặt Website",
         icon: Settings,
-        submenus: [
-          {
-            id: "theme_favicon",
-            label: "Giao diện & Favicon",
-            href: "/admin?menu=settings&tab=theme",
-            menuKey: "settings",
-            settingsTab: "theme",
-          },
-          {
-            id: "banners",
-            label: "Banner trang chủ",
-            href: "/admin?menu=settings&tab=banners",
-            menuKey: "settings",
-            settingsTab: "banners",
-          },
-          {
-            id: "about_page",
-            label: "Trang Giới thiệu",
-            href: "/admin?menu=settings&tab=about",
-            menuKey: "settings",
-            settingsTab: "about",
-          },
-          {
-            id: "footer_config",
-            label: "Cấu hình Footer",
-            href: "/admin?menu=settings&tab=footer",
-            menuKey: "settings",
-            settingsTab: "footer",
-          },
-          {
-            id: "reviews",
-            label: "Đánh giá khách hàng",
-            href: "/admin?menu=settings&tab=reviews",
-            menuKey: "settings",
-            settingsTab: "reviews",
-          },
-          {
-            id: "general_notifications",
-            label: "Cài đặt chung & Popup",
-            href: "/admin?menu=settings&tab=notifications",
-            menuKey: "settings",
-            settingsTab: "notifications",
-          },
-          {
-            id: "email_smtp",
-            label: "SMTP & Email",
-            href: "/admin?menu=settings&tab=email",
-            menuKey: "settings",
-            settingsTab: "email",
-          },
-        ],
+        href: "/quan-li-thu-bui-shop?menu=settings",
+        menuKey: "settings",
       },
     ];
   }, []);
@@ -278,11 +222,12 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
       ...(canManageCategories ? ["categories"] : []),
       ...(canManageBrands ? ["brands"] : []),
       ...(canViewCustomers ? ["users_list"] : []),
+      ...(canManageSettings || canViewCustomers ? ["loyalty"] : []),
       ...(canManageStaff ? ["staff_list"] : []),
       ...(canReviewWholesale ? ["wholesale_verify"] : []),
       ...(canManagePromotions ? ["promotions"] : []),
       ...(canManageBanners ? ["banners"] : []),
-      ...(canManageIntegrations ? ["reviews", "pancake", "zalo"] : []),
+      ...(canManageIntegrations ? ["reviews", "zalo"] : []),
       ...(canManageFaqs || canManageChatbot ? ["chatbot"] : []),
       ...(canManageSettings ? ["general_notifications", "email_smtp", "theme_favicon", "footer_config", "shipping_config", "about_page"] : []),
     ]);
@@ -291,7 +236,10 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
       .map((group) => {
         if (!group.submenus?.length) {
           if (group.id === "overview" && canViewDashboard) return group;
+          if (group.id === "orders" && canViewOrders) return group;
+          if (group.id === "customers" && canViewCustomers) return group;
           if (group.id === "security" && canViewSecurity) return group;
+          if (group.id === "settings" && (canManageSettings || canManageBanners || canManageIntegrations)) return group;
           return null;
         }
         const submenus = group.submenus.filter((item) => visibleSubmenus.has(item.id));
@@ -423,7 +371,7 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
                             className={`w-full text-left flex items-center justify-between px-2.5 py-2 text-xs font-semibold rounded-md transition-colors ${
                               isSubActive(sub)
                                 ? "bg-[#edf4f2] text-[#1f6a52] dark:bg-[#1a382e] dark:text-emerald-400 font-bold"
-                                : "text-slate-650 dark:text-slate-350 hover:bg-[#f4f7f6] dark:hover:bg-[#203c34]"
+                                : "text-slate-700 dark:text-slate-300 hover:bg-[#f4f7f6] dark:hover:bg-[#203c34]"
                             }`}
                           >
                             <span>{sub.label}</span>
@@ -434,7 +382,7 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
                       <button
                         type="button"
                         onClick={() => group.href && handleNavigate(group)}
-                        className="w-full text-left px-2.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-350 hover:bg-[#f4f7f6] dark:hover:bg-[#203c34] rounded-md transition-colors"
+                        className="w-full text-left px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-[#f4f7f6] dark:hover:bg-[#203c34] rounded-md transition-colors"
                       >
                         Đi tới {group.label}
                       </button>

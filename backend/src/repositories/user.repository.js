@@ -81,10 +81,20 @@ const list = async ({ page = 1, limit = 20, search = "", roleName, excludeRoleNa
 
   const where = {};
   if (search) {
-    where[Op.or] = [
-      { email: { [Op.like]: `%${search}%` } },
-      { "$Profile.full_name$": { [Op.like]: `%${search}%` } },
+    const trimmed = String(search).trim();
+    const orConditions = [
+      { email: { [Op.iLike]: `%${trimmed}%` } },
+      { "$Profile.full_name$": { [Op.iLike]: `%${trimmed}%` } },
+      { "$Profile.phone$": { [Op.iLike]: `%${trimmed}%` } },
     ];
+    const codeMatch = trimmed.match(/^(?:kh)?0*(\d+)$/i);
+    if (codeMatch) {
+      const numericId = Number(codeMatch[1]);
+      if (Number.isInteger(numericId) && numericId > 0) {
+        orConditions.push({ id: numericId });
+      }
+    }
+    where[Op.or] = orConditions;
   }
   if (is_active === 0 || is_active === 1) where.is_active = Boolean(is_active);
 
@@ -119,6 +129,8 @@ const list = async ({ page = 1, limit = 20, search = "", roleName, excludeRoleNa
   const result = await User.findAndCountAll({
     where,
     include,
+    subQuery: false,
+    distinct: true,
     offset: (safePage - 1) * safeLimit,
     limit: safeLimit,
     order: [["id", "DESC"]],
@@ -389,9 +401,14 @@ const getOrderSummariesByUserIds = async (userIds) => {
 
 const getUserStats = async () => {
   const { ROLES } = require("../utils/constants");
-  
-  const totalUsers = await User.count();
-  
+  const customerRoleInclude = {
+    model: Role,
+    where: { name: { [Op.in]: [ROLES.RETAIL_CUSTOMER, ROLES.WHOLESALE_CUSTOMER] } },
+    required: true,
+  };
+
+  const totalUsers = await User.count({ include: [customerRoleInclude] });
+
   const retailUsers = await User.count({
     include: [{
       model: Role,
@@ -399,7 +416,7 @@ const getUserStats = async () => {
       required: true
     }]
   });
-  
+
   const wholesaleUsers = await User.count({
     include: [{
       model: Role,
@@ -407,9 +424,9 @@ const getUserStats = async () => {
       required: true
     }]
   });
-  
-  const activeUsers = await User.count({ where: { is_active: true } });
-  const disabledUsers = await User.count({ where: { is_active: false } });
+
+  const activeUsers = await User.count({ where: { is_active: true }, include: [customerRoleInclude] });
+  const disabledUsers = await User.count({ where: { is_active: false }, include: [customerRoleInclude] });
   
   const pendingWholesaleApplications = await WholesaleApplication.count({
     where: {

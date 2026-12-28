@@ -12,6 +12,7 @@ const { buildPhoneVariants, normalizeVietnamesePhone } = require("../utils/phone
 const OTP_PURPOSES = {
   FORGOT_PASSWORD: "forgot_password",
   ACCOUNT_ACTIVATION: "account_activation",
+  REGISTER_VERIFY: "register_verify",
 };
 
 const OTP_EXPIRES_MS = 5 * 60 * 1000;
@@ -84,16 +85,7 @@ const registerRetail = async (payload) => {
   return toSafeUser(created);
 };
 
-const register = async (payload) => {
-  const customer_type = String(payload?.customer_type || "").toLowerCase();
-  if (customer_type === "retail") {
-    return registerRetail(payload);
-  }
-  if (customer_type === "wholesale") {
-    return userService.registerWholesale(payload);
-  }
-  throw new AppError("customer_type must be one of: retail, wholesale", 400);
-};
+const register = async (payload) => registerRetail(payload);
 
 const sendOtpToPhone = async (phone, purpose = OTP_PURPOSES.FORGOT_PASSWORD) => {
   const safePhone = phone.trim();
@@ -418,7 +410,56 @@ const resetPassword = async ({ phone, otp_code, new_password }) => {
   await userRepository.updateById(user.id, { password_hash });
   await otpRecord.destroy();
 
-  return { success: true, message: "Dat lai mat khau thanh cong" };
+  if (!user.is_active) {
+    return { success: true, message: "Dat lai mat khau thanh cong" };
+  }
+
+  const userWithRole = await userRepository.findByIdWithRole(user.id);
+  const token = jwt.sign({ sub: user.id }, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
+
+  return {
+    success: true,
+    message: "Dat lai mat khau thanh cong",
+    token,
+    user: toSafeUser(userWithRole),
+  };
+};
+
+const sendRegisterOtp = async (phone) => {
+  if (!phone) throw new AppError("So dien thoai la bat buoc", 400);
+
+  const safePhone = phone.trim();
+  const phoneNormalized = normalizeVietnamesePhone(safePhone);
+  if (!phoneNormalized) throw new AppError("So dien thoai khong hop le", 400);
+
+  const existingPhone = await userRepository.findByPhoneVariants(buildPhoneVariants(safePhone));
+  if (existingPhone) throw new AppError("So dien thoai da duoc dang ky", 409);
+
+  const otpResult = await sendOtpToPhone(safePhone, OTP_PURPOSES.REGISTER_VERIFY);
+
+  return {
+    success: true,
+    message: "Ma OTP da duoc gui qua Zalo cua so dien thoai nay",
+    delivery_status: otpResult.delivery_status,
+    expires_in_seconds: otpResult.expires_in_seconds,
+    retry_after_seconds: otpResult.retry_after_seconds,
+  };
+};
+
+const verifyRegisterOtp = async ({ phone, otp_code }) => {
+  if (!phone || !otp_code) {
+    throw new AppError("So dien thoai va ma OTP la bat buoc", 400);
+  }
+
+  const otpRecord = await verifyPhoneOtpOrThrow({
+    phone: phone.trim(),
+    otp_code: String(otp_code).trim(),
+    purpose: OTP_PURPOSES.REGISTER_VERIFY,
+  });
+
+  await otpRecord.update({ is_verified: true, verified_at: new Date() });
+
+  return { success: true, message: "Xac thuc so dien thoai thanh cong" };
 };
 
 module.exports = {
@@ -426,6 +467,8 @@ module.exports = {
   registerRetail,
   login,
   logout,
+  sendRegisterOtp,
+  verifyRegisterOtp,
   requestAccountActivationOtp,
   activateAccount,
   sendForgotPasswordOtp,

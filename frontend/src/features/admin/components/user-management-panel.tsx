@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/axios";
 import {
   exportUsersExcel,
   exportUsersPdf,
@@ -43,7 +44,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-const LIMIT = 10;
+const PAGE_SIZE_OPTIONS = [5, 10, 20];
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("vi-VN", {
@@ -94,6 +95,7 @@ export default function UserManagementPanel({
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "retail" | "wholesale" | "pending" | "locked">("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [detailUserId, setDetailUserId] = useState<number | null>(null);
   
   // Advanced filters state
@@ -107,6 +109,29 @@ export default function UserManagementPanel({
 
   // Review & wholesale application states
   const [drawerTab, setDrawerTab] = useState<"info" | "orders" | "wholesale">("info");
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [newPasswordInput, setNewPasswordInput] = useState("");
+  const [resetPasswordMsg, setResetPasswordMsg] = useState("");
+  const [resetPasswordErr, setResetPasswordErr] = useState("");
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async ({ id, new_password }: { id: number; new_password: string }) => {
+      const res = await api.post(`/api/admin/users/${id}/reset-password`, { new_password });
+      return res.data;
+    },
+    onSuccess: () => {
+      setNewPasswordInput("");
+      setResetPasswordErr("");
+      setResetPasswordMsg("Đã đổi mật khẩu cho khách hàng thành công.");
+    },
+    onError: (err: unknown) => {
+      setResetPasswordMsg("");
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : "Không đổi được mật khẩu.");
+      setResetPasswordErr(msg);
+    },
+  });
 
   // Query mapping based on Active Tab
   const queryParams = useMemo(() => {
@@ -116,13 +141,13 @@ export default function UserManagementPanel({
 
     return {
       page,
-      limit: LIMIT,
+      limit: pageSize,
       search,
       customer_type,
       account_status,
       is_active,
     };
-  }, [page, search, activeTab]);
+  }, [page, pageSize, search, activeTab]);
 
   // Main list users query
   const usersQuery = useQuery({
@@ -294,7 +319,7 @@ export default function UserManagementPanel({
   return (
     <section className="space-y-6">
       {/* 1. TOP STATS CARDS / KPI SECTION */}
-      <article className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      <article className="grid grid-cols-2 gap-4">
         <div className="relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tổng Khách Hàng</span>
@@ -304,39 +329,6 @@ export default function UserManagementPanel({
           </div>
           <p className="mt-3 text-2xl font-bold text-slate-900">{stats?.totalUsers ?? "..."}</p>
           <div className="absolute bottom-0 left-0 h-1 w-full bg-slate-300"></div>
-        </div>
-
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm transition-all hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">Khách Lẻ</span>
-            <div className="rounded-xl bg-emerald-50 p-2 text-emerald-600">
-              <UserCheck className="h-5 w-5" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900">{stats?.retailUsers ?? "..."}</p>
-          <div className="absolute bottom-0 left-0 h-1 w-full bg-emerald-500"></div>
-        </div>
-
-        <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-5 shadow-sm transition-all hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-blue-600 uppercase tracking-wider">Khách Sỉ</span>
-            <div className="rounded-xl bg-blue-50 p-2 text-blue-600">
-              <ClipboardList className="h-5 w-5" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900">{stats?.wholesaleUsers ?? "..."}</p>
-          <div className="absolute bottom-0 left-0 h-1 w-full bg-blue-500"></div>
-        </div>
-
-        <div className="relative overflow-hidden rounded-2xl border border-amber-100 bg-white p-5 shadow-sm transition-all hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-amber-600 uppercase tracking-wider">Sỉ Chờ Duyệt</span>
-            <div className="rounded-xl bg-amber-50 p-2 text-amber-600">
-              <Clock className="h-5 w-5 animate-pulse" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900">{stats?.pendingWholesaleApplications ?? "..."}</p>
-          <div className="absolute bottom-0 left-0 h-1 w-full bg-amber-500"></div>
         </div>
 
         <div className="relative overflow-hidden rounded-2xl border border-rose-100 bg-white p-5 shadow-sm transition-all hover:shadow-md">
@@ -368,7 +360,7 @@ export default function UserManagementPanel({
                   setPage(1);
                   setSearch(event.target.value);
                 }}
-                placeholder="Tìm khách hàng theo tên, email..."
+                placeholder="Tìm theo tên, SĐT, email, mã KH..."
                 className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm font-medium placeholder-slate-400 outline-none transition-all focus:border-[#12372d] focus:ring-2 focus:ring-[#e9f4f0]"
               />
             </div>
@@ -448,13 +440,10 @@ export default function UserManagementPanel({
 
           {/* TAB NAVIGATION REPLACING DROPDOWNS */}
           <div className="flex border-b border-slate-100">
-            {(["all", "retail", "wholesale", "pending", "locked"] as const).map((tab) => {
+            {(["all", "locked"] as const).map((tab) => {
               const isActive = activeTab === tab;
               const labels = {
                 all: "Tất cả",
-                retail: "Khách lẻ",
-                wholesale: "Khách sỉ",
-                pending: "Sỉ chờ duyệt",
                 locked: "Đang khóa",
               };
               return (
@@ -472,11 +461,6 @@ export default function UserManagementPanel({
                   }`}
                 >
                   <span>{labels[tab]}</span>
-                  {tab === "pending" && stats && stats.pendingWholesaleApplications > 0 && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white animate-pulse">
-                      {stats.pendingWholesaleApplications}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -534,8 +518,6 @@ export default function UserManagementPanel({
                     />
                   </th>
                   <th className="px-4 py-4">Khách Hàng</th>
-                  <th className="px-4 py-4">Phân Loại</th>
-                  <th className="px-4 py-4">Kiểm Duyệt</th>
                   <th className="px-4 py-4 text-center">Đơn Hàng</th>
                   <th className="px-4 py-4 text-right">Chi Tiêu</th>
                   <th className="px-4 py-4">Tham Gia</th>
@@ -546,13 +528,13 @@ export default function UserManagementPanel({
               <tbody className="divide-y divide-slate-100 bg-white">
                 {usersQuery.isLoading ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-sm font-medium text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-sm font-medium text-slate-400">
                       Đang tải danh sách người dùng...
                     </td>
                   </tr>
                 ) : filteredUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-sm font-medium text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-sm font-medium text-slate-400">
                       Không tìm thấy khách hàng nào phù hợp với bộ lọc.
                     </td>
                   </tr>
@@ -595,39 +577,6 @@ export default function UserManagementPanel({
                               <p className="text-xs text-slate-500">{user.email}</p>
                             </div>
                           </div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              user.customer_type === "wholesale"
-                                ? "bg-blue-50 text-blue-700 border border-blue-100"
-                                : "bg-emerald-50 text-emerald-700 border border-emerald-100"
-                            }`}
-                          >
-                            {toCustomerTypeLabel(user.customer_type)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span
-                            className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                              user.account_status === "approved"
-                                ? "text-emerald-600"
-                                : user.account_status === "rejected"
-                                  ? "text-rose-600"
-                                  : "text-amber-600"
-                            }`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                user.account_status === "approved"
-                                  ? "bg-emerald-500"
-                                  : user.account_status === "rejected"
-                                    ? "bg-rose-500"
-                                    : "bg-amber-500"
-                              }`}
-                            ></span>
-                            {toAccountStatusLabel(user.account_status)}
-                          </span>
                         </td>
                         <td className="px-4 py-4 text-center font-medium text-slate-900">
                           {user.total_orders}
@@ -673,22 +622,6 @@ export default function UserManagementPanel({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                updateUserMutation.mutate({
-                                  id: user.id,
-                                  payload: {
-                                    customer_type:
-                                      user.customer_type === "wholesale" ? "retail" : "wholesale",
-                                  },
-                                })
-                              }
-                              title="Đổi nhóm khách hàng"
-                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 transition-all hover:bg-slate-50"
-                            >
-                              <Award className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => {
                                 const confirmed = window.confirm(
                                   `Bạn có chắc chắn muốn xóa vĩnh viễn người dùng "${user.full_name}" khỏi hệ thống? Hành động này sẽ xóa toàn bộ đơn hàng, giỏ hàng, thông tin cá nhân liên quan và không thể khôi phục.`
@@ -713,12 +646,31 @@ export default function UserManagementPanel({
           </div>
 
           {/* CRM PAGINATION CONTROLLER */}
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-            <span className="text-sm font-medium text-slate-500">
-              Hiển thị từ {((page - 1) * LIMIT) + 1} đến{" "}
-              {Math.min(page * LIMIT, pagination?.total || 0)} trong tổng số{" "}
-              <strong>{pagination?.total || 0}</strong> khách hàng
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm font-medium text-slate-500">
+                Hiển thị từ {(pagination?.total || 0) === 0 ? 0 : ((page - 1) * pageSize) + 1} đến{" "}
+                {Math.min(page * pageSize, pagination?.total || 0)} trong tổng số{" "}
+                <strong>{pagination?.total || 0}</strong> khách hàng
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                <span>Mỗi trang:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -782,10 +734,10 @@ export default function UserManagementPanel({
                     }`}
                   >
                     <Award className="h-3 w-3" />
-                    Hạng {selectedUser.customer_level || "Silver"}
+                    Hạng {selectedUser.customer_level || "Đồng"}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                    {toCustomerTypeLabel(selectedUser.customer_type)}
+                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
+                    {Number(selectedUser.points || 0).toLocaleString("vi-VN")} điểm
                   </span>
                 </div>
               </div>
@@ -808,16 +760,6 @@ export default function UserManagementPanel({
                 >
                   Đơn Hàng
                 </button>
-                {(selectedUser.customer_type === "wholesale" || selectedUser.latest_application) && (
-                  <button
-                    onClick={() => setDrawerTab("wholesale")}
-                    className={`flex-1 pb-2 border-b-2 text-center transition-all ${
-                      drawerTab === "wholesale" ? "border-[#12372d] text-[#12372d]" : "border-transparent text-slate-400"
-                    }`}
-                  >
-                    Duyệt Sỉ
-                  </button>
-                )}
               </div>
 
               {/* TAB CONTENT: BASIC INFO */}
@@ -833,6 +775,15 @@ export default function UserManagementPanel({
                       <span>Địa chỉ: {selectedUser.address || "Chưa thiết lập"}</span>
                     </div>
                     <div className="flex items-center gap-2">
+                      <Award className="h-4 w-4 text-emerald-600" />
+                      <span>
+                        Điểm tích lũy:{" "}
+                        <strong className="text-emerald-700">
+                          {Number(selectedUser.points || 0).toLocaleString("vi-VN")} điểm
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-slate-400" />
                       <span>Đăng ký: {formatDate(selectedUser.registered_at)}</span>
                     </div>
@@ -844,39 +795,62 @@ export default function UserManagementPanel({
 
                   <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5 space-y-2">
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Hành động nhanh</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateUserMutation.mutate({
-                            id: selectedUser.id,
-                            payload: { is_active: !selectedUser.is_active },
-                          })
-                        }
-                        className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-all ${
-                          selectedUser.is_active
-                            ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                            : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                        }`}
-                      >
-                        {selectedUser.is_active ? "Khóa tài khoản" : "Mở khóa"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateUserMutation.mutate({
-                            id: selectedUser.id,
-                            payload: {
-                              customer_type:
-                                selectedUser.customer_type === "wholesale" ? "retail" : "wholesale",
-                            },
-                          })
-                        }
-                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        Đổi nhóm khách
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateUserMutation.mutate({
+                          id: selectedUser.id,
+                          payload: { is_active: !selectedUser.is_active },
+                        })
+                      }
+                      className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold transition-all ${
+                        selectedUser.is_active
+                          ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      }`}
+                    >
+                      {selectedUser.is_active ? "Khóa tài khoản" : "Mở khóa"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowResetPassword((v) => !v);
+                        setResetPasswordMsg("");
+                        setResetPasswordErr("");
+                        setNewPasswordInput("");
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all"
+                    >
+                      Đổi mật khẩu khách hàng
+                    </button>
+                    {showResetPassword && (
+                      <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5">
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={newPasswordInput}
+                            onChange={(e) => setNewPasswordInput(e.target.value)}
+                            placeholder="Mật khẩu mới (≥ 6 ký tự)"
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-[#1f6a52]"
+                          />
+                          <button
+                            type="button"
+                            disabled={newPasswordInput.length < 6 || resetPasswordMutation.isPending}
+                            onClick={() =>
+                              resetPasswordMutation.mutate({
+                                id: selectedUser.id,
+                                new_password: newPasswordInput,
+                              })
+                            }
+                            className="shrink-0 rounded-lg bg-[#1f6a52] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {resetPasswordMutation.isPending ? "..." : "Lưu"}
+                          </button>
+                        </div>
+                        {resetPasswordErr && <p className="text-[11px] font-medium text-rose-600">{resetPasswordErr}</p>}
+                        {resetPasswordMsg && <p className="text-[11px] font-medium text-emerald-700">{resetPasswordMsg}</p>}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

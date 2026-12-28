@@ -202,11 +202,59 @@ const registerAuthFailure = async ({ scope, key, route, windowMs, maxFailures, b
 const clearAuthFailures = async ({ scope, key }) => {
   const state = await SecurityRateLimitState.findOne({ where: { scope, key } });
   if (!state) return;
+  state.request_count = 0;
   state.fail_count = 0;
   state.blocked_until = null;
   state.window_started_at = new Date();
   state.last_seen_at = new Date();
   await state.save();
+};
+
+const parseScopeKey = (scope, rawKey) => {
+  const key = String(rawKey || "");
+  if (scope === "global_api") {
+    return { ip_address: key.replace(/^global:/, "") || "-", identifier: "-" };
+  }
+  const idx = key.lastIndexOf(":");
+  if (idx === -1) return { ip_address: "-", identifier: key || "-" };
+  return {
+    ip_address: key.slice(0, idx) || "-",
+    identifier: key.slice(idx + 1) || "-",
+  };
+};
+
+const listBlockedStates = async () => {
+  const now = new Date();
+  const rows = await SecurityRateLimitState.findAll({
+    where: { blocked_until: { [Op.gt]: now } },
+    order: [["blocked_until", "DESC"]],
+    limit: 100,
+  });
+  return rows.map((row) => {
+    const { ip_address, identifier } = parseScopeKey(row.scope, row.key);
+    const blockedUntil = new Date(row.blocked_until);
+    return {
+      id: row.id,
+      scope: row.scope,
+      key: row.key,
+      ip_address,
+      identifier,
+      route: row.route,
+      request_count: Number(row.request_count || 0),
+      fail_count: Number(row.fail_count || 0),
+      blocked_until: blockedUntil.toISOString(),
+      remaining_seconds: Math.max(0, Math.ceil((blockedUntil.getTime() - now.getTime()) / 1000)),
+      last_seen_at: row.last_seen_at,
+    };
+  });
+};
+
+const unblockState = async (id) => {
+  const state = await SecurityRateLimitState.findByPk(id);
+  if (!state) throw new AppError("Không tìm thấy mục đang bị chặn", 404);
+  const snapshot = { id: state.id, scope: state.scope, key: state.key, route: state.route };
+  await state.destroy();
+  return snapshot;
 };
 
 const ensureBaselineFindings = async () => {
@@ -310,11 +358,13 @@ module.exports = {
   getPolicyConfig,
   getPolicyMap,
   getSecretValue,
+  listBlockedStates,
   listFindings,
   listSecrets,
   recordEvent,
   registerAuthFailure,
   registerRequest,
+  unblockState,
   updateFinding,
   updatePolicies,
   upsertSecret,

@@ -102,6 +102,8 @@ type VerifyResetOtpData = {
 type ResetPasswordData = {
   success?: boolean;
   message?: string;
+  token?: string;
+  user?: LoginData["user"];
 };
 
 export const loginWithPassword = async (payload: LoginPayload) => {
@@ -127,6 +129,26 @@ export const requestAccountActivationOtp = async (phone: string) => {
 export const activateAccount = async (payload: { phone: string; otp_code: string; password: string }) => {
   try {
     const res = await api.post<ApiResponse<LoginData>>("/api/auth/activate/complete", payload);
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    throw toApiClientError(error);
+  }
+};
+
+export const sendRegisterOtp = async (phone: string) => {
+  try {
+    const res = await api.post<ApiResponse<ForgotPasswordData>>("/api/auth/register/send-otp", { phone });
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    throw toApiClientError(error);
+  }
+};
+
+export const verifyRegisterOtp = async (payload: { phone: string; otp_code: string }) => {
+  try {
+    const res = await api.post<ApiResponse<VerifyResetOtpData>>("/api/auth/register/verify-otp", payload);
     if (!res.data.success) throw new Error(res.data.message);
     return res.data.data;
   } catch (error) {

@@ -1,8 +1,13 @@
 const express = require("express");
+const bcrypt = require("bcrypt");
+const { Op } = require("sequelize");
 const path = require("path");
 const multer = require("multer");
 const env = require("../config/env");
 const userController = require("../controllers/user.controller");
+const { OtpVerification, User, ZaloTriggerLog } = require("../models");
+const AppError = require("../utils/appError");
+const { sendSuccess } = require("../utils/response");
 const { authenticate } = require("../middlewares/auth.middleware");
 const authorizePermissions = require("../middlewares/permission.middleware");
 const { authSensitiveRateLimit } = require("../middlewares/security.middleware");
@@ -88,6 +93,88 @@ router.get("/users/stats", authenticate, authorizePermissions(PERMISSIONS.CUSTOM
 router.get("/users/:id", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_VIEW), userController.getUserById);
 router.put("/users/:id", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), userController.updateUser);
 router.delete("/users/:id", authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_DELETE), userController.deleteUser);
+
+// Admin: đổi mật khẩu trực tiếp cho khách hàng
+router.post(
+  "/admin/users/:id/reset-password",
+  authenticate,
+  authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const userId = Number(req.params.id);
+      const newPassword = String(req.body?.new_password || "");
+      if (!Number.isInteger(userId) || userId <= 0) {
+        throw new AppError("ID người dùng không hợp lệ", 400);
+      }
+      if (newPassword.length < 6) {
+        throw new AppError("Mật khẩu mới phải có tối thiểu 6 ký tự", 400);
+      }
+      const user = await User.findByPk(userId);
+      if (!user) throw new AppError("Không tìm thấy người dùng", 404);
+      const password_hash = await bcrypt.hash(newPassword, 10);
+      await user.update({ password_hash });
+      return sendSuccess(res, { id: userId }, "Đã đổi mật khẩu cho khách hàng", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// Admin: cảnh báo hệ thống (token Zalo hết hạn/lỗi & OTP/ZNS gửi thất bại 24h)
+router.get(
+  "/admin/alerts",
+  authenticate,
+  authorizePermissions(PERMISSIONS.ADMIN_ACCESS),
+  async (_req, res, next) => {
+    try {
+      const alerts = [];
+      const zaloService = require("../services/zalo.service");
+
+      try {
+        await zaloService.getTemplates();
+      } catch (err) {
+        alerts.push({
+          id: "zalo_token_invalid",
+          level: "critical",
+          title: "Zalo Access Token hết hạn hoặc không hợp lệ",
+          message: err?.message || "Vui lòng cập nhật Access Token mới trong cấu hình ZNS.",
+          href: "/quan-li-thu-bui-shop/zns/settings",
+        });
+      }
+
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const [failedOtpCount, failedZnsCount] = await Promise.all([
+        OtpVerification.count({
+          where: {
+            delivery_status: { [Op.in]: ["failed", "blocked"] },
+            updated_at: { [Op.gte]: since },
+          },
+        }).catch(() => 0),
+        ZaloTriggerLog.count({
+          where: {
+            status: "failed",
+            created_at: { [Op.gte]: since },
+          },
+        }).catch(() => 0),
+      ]);
+
+      const totalFailed = failedOtpCount + failedZnsCount;
+      if (totalFailed > 0) {
+        alerts.push({
+          id: "zalo_send_failed_24h",
+          level: "warning",
+          title: `${totalFailed} lần gửi OTP / ZNS thất bại (24h)`,
+          message: "Khách có thể chưa nhận được mã OTP hoặc thông báo điểm. Bấm để xem lịch sử gửi.",
+          href: "/quan-li-thu-bui-shop/zns/messages",
+        });
+      }
+
+      return sendSuccess(res, { count: alerts.length, items: alerts }, "success", 200);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
 
 router.post(
   "/wholesale/send-otp",

@@ -5,50 +5,12 @@ const AppError = require("../utils/appError");
 const { buildPhoneVariants, normalizeVietnamesePhone } = require("../utils/phone");
 
 const CUSTOMER_SOURCES = {
-  PANCAKE: "PANCAKE",
   WEB: "WEB",
-  MERGED: "MERGED",
 };
 
 const uniqTags = (tags) => Array.from(new Set((Array.isArray(tags) ? tags : []).filter(Boolean)));
 
-const resolveSource = ({ existingSource, hasWebAccount, hasPancake }) => {
-  if (hasWebAccount && hasPancake) return CUSTOMER_SOURCES.MERGED;
-  if (hasWebAccount) return CUSTOMER_SOURCES.WEB;
-  if (hasPancake) return CUSTOMER_SOURCES.PANCAKE;
-  return existingSource || CUSTOMER_SOURCES.PANCAKE;
-};
-
 const mergeTags = (...tagGroups) => uniqTags(tagGroups.flat().map((item) => String(item || "").trim()).filter(Boolean));
-
-const buildPancakeCustomerTags = (customer, existingTags = []) => {
-  const nextTags = [...existingTags, "new_pancake"];
-  const orderCount = Number(customer.order_count || 0);
-  const purchasedAmount = Number(customer.purchased_amount || 0);
-  const lastOrderAt = customer.last_order_at ? new Date(customer.last_order_at) : null;
-  const now = Date.now();
-
-  if (orderCount >= 5 || purchasedAmount >= 5000000) {
-    nextTags.push("vip");
-  }
-  if (orderCount === 1) {
-    nextTags.push("first_time");
-  }
-  if (orderCount >= 2) {
-    nextTags.push("repeat_buyer");
-  }
-  if (lastOrderAt && !Number.isNaN(lastOrderAt.getTime())) {
-    const diffDays = Math.floor((now - lastOrderAt.getTime()) / (1000 * 60 * 60 * 24));
-    if (diffDays <= 90) {
-      nextTags.push("active_90d");
-    }
-    if (diffDays >= 180) {
-      nextTags.push("lapsed_180d");
-    }
-  }
-
-  return uniqTags(nextTags);
-};
 
 const toPayload = (row) => ({
   id: row.id,
@@ -62,7 +24,6 @@ const toPayload = (row) => ({
   activation_invited_at: row.activation_invited_at || null,
   activated_at: row.activated_at || null,
   web_user_id: row.web_user_id || null,
-  pancake_customer_id: row.pancake_customer_id || "",
   zalo_opt_in_status: row.zalo_opt_in_status,
   can_receive_zalo_campaign: Boolean(row.can_receive_zalo_campaign),
   do_not_contact: Boolean(row.do_not_contact),
@@ -102,11 +63,7 @@ const syncFromWebUserId = async (userId) => {
     activation_status: "activated",
     activated_at: existing?.activated_at || new Date(),
     web_user_id: user.id,
-    source: resolveSource({
-      existingSource: existing?.source,
-      hasWebAccount: true,
-      hasPancake: Boolean(existing?.pancake_customer_id),
-    }),
+    source: CUSTOMER_SOURCES.WEB,
     customer_tags: nextTags,
     order_count: Number(user.Profile?.total_orders || existing?.order_count || 0),
     purchased_amount: Number(user.Profile?.accumulated_spending || existing?.purchased_amount || 0),
@@ -120,53 +77,6 @@ const syncFromWebUserId = async (userId) => {
         ...payload,
         last_sync_at: new Date(),
       });
-
-  return toPayload(row);
-};
-
-const syncFromPancakeCustomer = async (customer) => {
-  const phone = String(customer.phone || "").trim();
-  const phoneNormalized = normalizeVietnamesePhone(phone);
-  if (!phoneNormalized) {
-    throw new AppError("Khách Pancake không có số điện thoại hợp lệ", 400);
-  }
-
-  const existing = await customerMasterRepository.findByPhoneNormalized(phoneNormalized);
-  const linkedUser = existing?.web_user_id
-    ? await userRepository.findByIdWithRole(existing.web_user_id)
-    : await findExistingWebUser(phone);
-
-  const hasWebAccount = Boolean(linkedUser?.id);
-  const nextTags = mergeTags(buildPancakeCustomerTags(customer, existing?.customer_tags || []));
-
-  const payload = {
-    phone,
-    phone_normalized: phoneNormalized,
-    full_name: String(customer.full_name || linkedUser?.Profile?.full_name || existing?.full_name || "").trim() || null,
-    email: String(customer.email || linkedUser?.email || existing?.email || "").trim() || null,
-    source: resolveSource({
-      existingSource: existing?.source,
-      hasWebAccount,
-      hasPancake: true,
-    }),
-    has_web_account: hasWebAccount,
-    activation_status: hasWebAccount ? "activated" : existing?.activation_status || "synced_only",
-    activation_invited_at: existing?.activation_invited_at || null,
-    activated_at: hasWebAccount ? existing?.activated_at || new Date() : existing?.activated_at || null,
-    web_user_id: linkedUser?.id || existing?.web_user_id || null,
-    pancake_customer_id: String(customer.pancake_customer_id || existing?.pancake_customer_id || "").trim() || null,
-    customer_tags: nextTags,
-    order_count: Number(customer.order_count) || 0,
-    purchased_amount: Number(customer.purchased_amount) || 0,
-    last_order_at: customer.last_order_at || null,
-    imported_at: customer.inserted_at || existing?.imported_at || null,
-    last_sync_at: new Date(),
-    is_active: customer.is_active !== undefined ? Boolean(customer.is_active) : true,
-  };
-
-  const row = existing
-    ? await customerMasterRepository.update(existing.id, payload)
-    : await customerMasterRepository.create(payload);
 
   return toPayload(row);
 };
@@ -241,7 +151,6 @@ module.exports = {
   listCustomers,
   markCampaignSent,
   previewRecipients,
-  syncFromPancakeCustomer,
   syncFromWebUserId,
   updateCustomer,
   findCustomersByIds,

@@ -36,7 +36,7 @@ export default function Footer() {
   const copyrightText = copyrightTemplate.replace("{year}", String(new Date().getFullYear()));
 
   return (
-    <footer className="mt-12 border-t border-border bg-accent">
+    <footer className="mt-12 hidden border-t border-border bg-accent lg:block">
       <div className="container-shop grid gap-8 py-10 md:grid-cols-4">
         {/* Column 1: Shop Info */}
         <div>

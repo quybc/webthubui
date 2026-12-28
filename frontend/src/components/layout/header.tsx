@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { CircleUserRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CircleUserRound, Heart } from "lucide-react";
 import SearchBar from "@/components/shared/search-bar";
 import CartIcon from "@/components/shared/cart-icon";
 import Navbar from "@/components/layout/navbar";
+import { getPublicSystemSettings } from "@/features/admin/api/admin.api";
 
 import { getAuthToken } from "@/lib/auth";
 import { useAuthStore } from "@/features/auth/store/use-auth-store";
@@ -24,24 +26,36 @@ export default function Header() {
   }, [isLoggedIn, login]);
 
   const showLoggedIn = mounted && isLoggedIn;
+  const { data: settings } = useQuery({
+    queryKey: ["public-system-settings"],
+    queryFn: getPublicSystemSettings,
+    staleTime: 10 * 60 * 1000,
+  });
+  const showFreeshipBar = settings?.FREESHIP_ENABLED !== "false";
+  const freeshipBarText =
+    settings?.FREESHIP_TITLE || settings?.FREESHIP_SUBTITLE
+      ? [settings?.FREESHIP_TITLE, settings?.FREESHIP_SUBTITLE].filter(Boolean).join(" • ")
+      : "Miễn phí vận chuyển cho đơn từ 399.000đ • Săn deal ngay";
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur">
-      <div className="bg-primary py-2 text-white">
-        <div className="marquee-wrap text-xs font-medium">
-          <div className="marquee-track">
-            <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
-              Miễn phí vận chuyển cho đơn từ 399.000đ • Săn deal ngay
-            </Link>
-            <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
-              Miễn phí vận chuyển cho đơn từ 399.000đ • Săn deal ngay
-            </Link>
-            <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
-              Miễn phí vận chuyển cho đơn từ 399.000đ • Săn deal ngay
-            </Link>
+      {showFreeshipBar && (
+        <div className="bg-primary py-2 text-white">
+          <div className="marquee-wrap text-xs font-medium">
+            <div className="marquee-track">
+              <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
+                {freeshipBarText}
+              </Link>
+              <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
+                {freeshipBarText}
+              </Link>
+              <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
+                {freeshipBarText}
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
+      )}
       <div className="container-shop flex items-center gap-3 py-3">
         <Link href="/" className="shrink-0">
           <Image 
@@ -57,10 +71,17 @@ export default function Header() {
           <SearchBar />
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <Link
+            href={showLoggedIn ? "/account?tab=favorites" : "/login"}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-white text-foreground transition-colors hover:border-primary hover:text-primary"
+            aria-label="Sản phẩm yêu thích"
+          >
+            <Heart size={18} />
+          </Link>
           <CartIcon />
           <Link
             href={showLoggedIn ? "/account" : "/login"}
-            className={`inline-flex h-10 items-center justify-center rounded-full border border-border bg-white text-foreground transition-colors hover:bg-neutral-50 ${
+            className={`hidden h-10 items-center justify-center rounded-full border border-border bg-white text-foreground transition-colors hover:bg-neutral-50 lg:inline-flex ${
               showLoggedIn ? "w-10" : "px-4 gap-2"
             }`}
             aria-label={showLoggedIn ? "Tài khoản" : "Đăng nhập"}

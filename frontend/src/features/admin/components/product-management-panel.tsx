@@ -13,6 +13,9 @@ import {
   deleteAdminProduct,
   listAdminCategories,
   listAdminBrands,
+  createAdminCategory,
+  createAdminBrand,
+  generateProductSeoAi,
 } from "../api/admin.api";
 import type { AdminProduct, AdminCategory, AdminBrand } from "../types/admin.types";
 import {
@@ -44,6 +47,7 @@ import {
   Layers,
   Sparkles,
   RefreshCw,
+  Loader2,
 } from "lucide-react";
 
 const LIMIT = 10;
@@ -54,6 +58,11 @@ const formatMoney = (value: number) => {
     style: "currency",
     currency: "VND",
   }).format(value);
+};
+
+const formatThousands = (value: unknown) => {
+  const num = Number(value || 0);
+  return Number.isFinite(num) && num > 0 ? Math.round(num).toLocaleString("vi-VN") : "";
 };
 
 const formatDate = (value: string) =>
@@ -97,6 +106,47 @@ interface CategoryNode {
 
 export default function ProductManagementPanel() {
   const qc = useQueryClient();
+  const [showQuickBrand, setShowQuickBrand] = useState(false);
+  const [aiSeoMode, setAiSeoMode] = useState<"name" | "description" | "both" | null>(null);
+  const [aiSeoError, setAiSeoError] = useState("");
+  const [quickBrandName, setQuickBrandName] = useState("");
+  const [quickBrandError, setQuickBrandError] = useState("");
+  const [showQuickCategory, setShowQuickCategory] = useState(false);
+  const [quickCategoryName, setQuickCategoryName] = useState("");
+  const [quickCategoryError, setQuickCategoryError] = useState("");
+
+  const quickCreateBrandMutation = useMutation({
+    mutationFn: async (name: string) => {
+      const fd = new FormData();
+      fd.append("name", name.trim());
+      return createAdminBrand(fd);
+    },
+    onSuccess: async (created) => {
+      await qc.invalidateQueries({ queryKey: ["admin-brands-list"] });
+      productForm.setValue("brand_id", created.id, { shouldDirty: true, shouldValidate: true });
+      productForm.setValue("brand", created.name, { shouldDirty: true });
+      setQuickBrandName("");
+      setQuickBrandError("");
+      setShowQuickBrand(false);
+    },
+    onError: (err: Error) => {
+      setQuickBrandError(err.message || "Không tạo được thương hiệu.");
+    },
+  });
+
+  const quickCreateCategoryMutation = useMutation({
+    mutationFn: async (name: string) => createAdminCategory({ name: name.trim() }),
+    onSuccess: async (created) => {
+      await qc.invalidateQueries({ queryKey: ["admin-categories-list"] });
+      productForm.setValue("category_id", created.id, { shouldDirty: true, shouldValidate: true });
+      setQuickCategoryName("");
+      setQuickCategoryError("");
+      setShowQuickCategory(false);
+    },
+    onError: (err: Error) => {
+      setQuickCategoryError(err.message || "Không tạo được danh mục.");
+    },
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filter and pagination states
@@ -277,6 +327,35 @@ export default function ProductManagementPanel() {
   const stats = statsQuery.data;
   const categories = categoriesQuery.data?.items || [];
   const brands = brandsQuery.data || [];
+
+  const aiSeoMutation = useMutation({
+    mutationFn: async (mode: "name" | "description" | "both") => {
+      const name = String(productForm.getValues("name") || "").trim();
+      if (!name) throw new Error("Vui lòng nhập tên sản phẩm trước khi bấm AI.");
+      const catId = Number(productForm.getValues("category_id") || 0);
+      const brandId = Number(productForm.getValues("brand_id") || 0);
+      const catName = categories.find((c) => c.id === catId)?.name || "";
+      const brandName = brands.find((b) => b.id === brandId)?.name || "";
+      setAiSeoMode(mode);
+      setAiSeoError("");
+      return generateProductSeoAi({ name, category: catName, brand: brandName, mode });
+    },
+    onSuccess: (data) => {
+      if (data?.name) {
+        productForm.setValue("name", data.name, { shouldDirty: true, shouldValidate: true });
+      }
+      if (data?.description) {
+        productForm.setValue("content", data.description, { shouldDirty: true });
+        productForm.setValue("description", data.description.slice(0, 160), { shouldDirty: true });
+      }
+      setAiSeoMode(null);
+      setAiSeoError("");
+    },
+    onError: (err: unknown) => {
+      setAiSeoMode(null);
+      setAiSeoError(err instanceof Error ? err.message : "Không thể tạo nội dung AI lúc này.");
+    },
+  });
 
   // Click outside listener for category dropdown
   useEffect(() => {
@@ -556,7 +635,7 @@ export default function ProductManagementPanel() {
       name: product.name,
       sku: product.sku || "SP-" + product.id,
       description: product.description || "",
-      content: product.content || "",
+      content: product.content || product.description || "",
       original_price: Number(product.original_price ?? product.price_retail ?? 0),
       price_retail: Number(product.price_retail ?? 0),
       price_wholesale: Number(product.price_wholesale ?? 0),
@@ -1200,12 +1279,8 @@ export default function ProductManagementPanel() {
                   <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Thông tin giá cả</p>
                   <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between">
-                      <span>Giá bán lẻ:</span>
+                      <span>Giá bán:</span>
                       <strong className="text-slate-900">{formatMoney(selectedProduct.price_retail ?? 0)}</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Giá bán sỉ:</span>
-                      <strong className="text-slate-900">{formatMoney(selectedProduct.price_wholesale ?? 0)}</strong>
                     </div>
                     <div className="flex justify-between">
                       <span>Giá gốc:</span>
@@ -1319,14 +1394,33 @@ export default function ProductManagementPanel() {
                     </h4>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">Tên sản phẩm *</label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-slate-600">Tên sản phẩm *</label>
+                        <button
+                          type="button"
+                          disabled={aiSeoMutation.isPending}
+                          onClick={() => aiSeoMutation.mutate("name")}
+                          title="Dùng AI gợi ý tên sản phẩm chuẩn SEO"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#1f6a52] transition hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          {aiSeoMutation.isPending && aiSeoMode === "name" ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Sparkles size={12} />
+                          )}
+                          {aiSeoMutation.isPending && aiSeoMode === "name" ? "Đang tạo..." : "AI chuẩn SEO"}
+                        </button>
+                      </div>
                       <input
                         {...productForm.register("name")}
-                        placeholder="Nhập tên sản phẩm..."
+                        placeholder="Nhập tên sản phẩm rồi bấm ⭐ AI chuẩn SEO..."
                         className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
                       />
                       {productForm.formState.errors.name && (
                         <p className="mt-1 text-xs text-rose-600">{productForm.formState.errors.name.message}</p>
+                      )}
+                      {aiSeoError && (
+                        <p className="mt-1 text-xs font-semibold text-rose-600">{aiSeoError}</p>
                       )}
                     </div>
 
@@ -1344,29 +1438,78 @@ export default function ProductManagementPanel() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">Thương hiệu</label>
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-slate-600">Thương hiệu (tùy chọn)</label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowQuickBrand((v) => !v);
+                              setQuickBrandError("");
+                            }}
+                            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#1f6a52] hover:underline"
+                          >
+                            <Plus size={12} />
+                            Thêm mới
+                          </button>
+                        </div>
                         <select
                           {...productForm.register("brand_id")}
                           onChange={(e) => {
                             const id = Number(e.target.value);
                             const found = brands.find((b) => b.id === id);
-                            productForm.setValue("brand", found ? found.name : "");
+                            productForm.setValue("brand_id", id, { shouldDirty: true });
+                            productForm.setValue("brand", found ? found.name : "", { shouldDirty: true });
                           }}
                           className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
                         >
-                          <option value={0}>Chọn thương hiệu</option>
+                          <option value={0}>Không có thương hiệu</option>
                           {brands.map((b) => (
                             <option key={b.id} value={b.id}>
                               {b.name}
                             </option>
                           ))}
                         </select>
+                        {showQuickBrand && (
+                          <div className="mt-2 space-y-1">
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={quickBrandName}
+                                onChange={(e) => setQuickBrandName(e.target.value)}
+                                placeholder="Tên thương hiệu mới..."
+                                className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-[#1f6a52]"
+                              />
+                              <button
+                                type="button"
+                                disabled={!quickBrandName.trim() || quickCreateBrandMutation.isPending}
+                                onClick={() => quickCreateBrandMutation.mutate(quickBrandName)}
+                                className="shrink-0 rounded-lg bg-[#1f6a52] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              >
+                                {quickCreateBrandMutation.isPending ? "..." : "Lưu"}
+                              </button>
+                            </div>
+                            {quickBrandError && <p className="text-[11px] text-rose-600">{quickBrandError}</p>}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">Danh mục sản phẩm *</label>
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-slate-600">Danh mục sản phẩm *</label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowQuickCategory((v) => !v);
+                              setQuickCategoryError("");
+                            }}
+                            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#1f6a52] hover:underline"
+                          >
+                            <Plus size={12} />
+                            Thêm mới
+                          </button>
+                        </div>
                         <select
                           {...productForm.register("category_id")}
                           className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
@@ -1382,6 +1525,28 @@ export default function ProductManagementPanel() {
                             </optgroup>
                           ))}
                         </select>
+                        {showQuickCategory && (
+                          <div className="mt-2 space-y-1">
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={quickCategoryName}
+                                onChange={(e) => setQuickCategoryName(e.target.value)}
+                                placeholder="Tên danh mục mới..."
+                                className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-[#1f6a52]"
+                              />
+                              <button
+                                type="button"
+                                disabled={!quickCategoryName.trim() || quickCreateCategoryMutation.isPending}
+                                onClick={() => quickCreateCategoryMutation.mutate(quickCategoryName)}
+                                className="shrink-0 rounded-lg bg-[#1f6a52] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              >
+                                {quickCreateCategoryMutation.isPending ? "..." : "Lưu"}
+                              </button>
+                            </div>
+                            {quickCategoryError && <p className="text-[11px] text-rose-600">{quickCategoryError}</p>}
+                          </div>
+                        )}
                         {productForm.formState.errors.category_id && (
                           <p className="mt-1 text-xs text-rose-600">{productForm.formState.errors.category_id.message}</p>
                         )}
@@ -1401,21 +1566,34 @@ export default function ProductManagementPanel() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">Mô tả ngắn</label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-slate-600">Mô tả sản phẩm</label>
+                        <button
+                          type="button"
+                          disabled={aiSeoMutation.isPending}
+                          onClick={() => aiSeoMutation.mutate("description")}
+                          title="Dùng AI viết mô tả chuẩn SEO từ tên sản phẩm"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#1f6a52] transition hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          {aiSeoMutation.isPending && aiSeoMode === "description" ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Sparkles size={12} />
+                          )}
+                          {aiSeoMutation.isPending && aiSeoMode === "description" ? "Đang viết..." : "AI viết mô tả"}
+                        </button>
+                      </div>
                       <textarea
-                        {...productForm.register("description")}
-                        placeholder="Mô tả tóm tắt sản phẩm..."
-                        className="w-full min-h-16 rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
+                        {...productForm.register("content", {
+                          onChange: (e) => {
+                            const text = String(e.target.value || "").trim();
+                            productForm.setValue("description", text.slice(0, 160));
+                          },
+                        })}
+                        placeholder="Nhập mô tả sản phẩm hoặc bấm ⭐ AI viết mô tả..."
+                        className="w-full min-h-24 rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
                       />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">Nội dung mô tả chi tiết</label>
-                      <textarea
-                        {...productForm.register("content")}
-                        placeholder="Nội dung giới thiệu chi tiết sản phẩm..."
-                        className="w-full min-h-28 rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
-                      />
+                      <input type="hidden" {...productForm.register("description")} />
                     </div>
                   </div>
 
@@ -1426,31 +1604,36 @@ export default function ProductManagementPanel() {
                       Thiết lập giá bán
                     </h4>
 
-                    <div className="grid grid-cols-3 gap-4">
+                    <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">Giá nhập gốc</label>
                         <input
                           type="number"
+                          min={0}
                           {...productForm.register("original_price")}
                           className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
                         />
+                        {Number(watchOriginalPrice) > 0 && (
+                          <p className="mt-1 text-xs font-semibold text-[#1f6a52]">
+                            {formatThousands(watchOriginalPrice)}đ
+                          </p>
+                        )}
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">Giá bán lẻ *</label>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Giá bán *</label>
                         <input
                           type="number"
+                          min={0}
                           {...productForm.register("price_retail")}
                           className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
                         />
+                        {Number(watchRetailPrice) > 0 && (
+                          <p className="mt-1 text-xs font-semibold text-[#1f6a52]">
+                            {formatThousands(watchRetailPrice)}đ
+                          </p>
+                        )}
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">Giá bán sỉ *</label>
-                        <input
-                          type="number"
-                          {...productForm.register("price_wholesale")}
-                          className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-[#12372d]"
-                        />
-                      </div>
+                      <input type="hidden" {...productForm.register("price_wholesale")} />
                     </div>
 
                     {/* FLASH SALE SWITCH BLOCK */}
@@ -1477,23 +1660,10 @@ export default function ProductManagementPanel() {
                               className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-pink-500"
                             />
                           </div>
-                          <div className="col-span-2 space-y-2">
-                            <label className="block text-xs font-semibold text-slate-600">Đối tượng áp dụng</label>
-                            <div className="flex gap-4">
-                              <label className="flex items-center gap-1.5 text-xs text-slate-700">
-                                <input type="checkbox" {...productForm.register("applyForRetail")} />
-                                Khách lẻ
-                              </label>
-                              <label className="flex items-center gap-1.5 text-xs text-slate-700">
-                                <input type="checkbox" {...productForm.register("applyForWholesale")} />
-                                Khách sỉ
-                              </label>
+                          <div className="col-span-2 flex items-end pb-2">
+                            <div className="rounded-lg bg-pink-50/50 px-3 py-2 border border-pink-100 text-xs text-pink-800 w-full">
+                              Giá sau giảm: <strong>{formatMoney(previewRetailAfterDiscount)}</strong>
                             </div>
-                          </div>
-
-                          <div className="col-span-3 rounded-lg bg-pink-50/50 p-3 border border-pink-100 text-xs text-pink-800 space-y-1">
-                            <p>Giá lẻ sau giảm: <strong>{formatMoney(previewRetailAfterDiscount)}</strong></p>
-                            <p>Giá sỉ sau giảm: <strong>{formatMoney(previewWholesaleAfterDiscount)}</strong></p>
                           </div>
                         </div>
                       )}

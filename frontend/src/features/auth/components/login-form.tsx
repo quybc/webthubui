@@ -43,7 +43,7 @@ export default function LoginForm() {
       queryClient.clear(); // Xóa sạch cache để tải thông tin user mới hoàn toàn
       login(); // UPDATE GLOBAL STATE
       if ((data.user.permissions || []).includes("admin.access") || Boolean(data.user.is_super_admin)) {
-        router.replace("/admin");
+        router.replace("/quan-li-thu-bui-shop");
         return;
       }
       router.replace("/");

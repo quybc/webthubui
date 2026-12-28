@@ -1,16 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ShoppingBag, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, ShoppingBag, RefreshCw } from "lucide-react";
 import { listAdminOrders, updateAdminOrderStatus } from "../api/admin.api";
+
+const PAGE_SIZE_OPTIONS = [5, 10, 20];
 
 const formatMoney = (value: number | string | undefined | null) =>
   (Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString("vi-VN") + "đ";
 
-export default function OrderManagementPanel({ canManage = true }: { canManage?: boolean }) {
+const formatOrderCode = (id: number | string) =>
+  `DH${String(id || "").padStart(6, "0")}`;
+
+const formatCustomerCode = (id: number | string | undefined | null) =>
+  id != null && String(id).trim() !== ""
+    ? `KH${String(id).padStart(6, "0")}`
+    : "";
+
+export default function OrderManagementPanel({
+  canManage = true,
+  searchQuery = "",
+}: {
+  canManage?: boolean;
+  searchQuery?: string;
+}) {
   const [filterStatus, setFilterStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filterStatus, searchQuery, pageSize]);
 
   const { data: orders = [], isLoading, error, refetch } = useQuery({
     queryKey: ["admin-orders"],
@@ -36,10 +58,6 @@ export default function OrderManagementPanel({ canManage = true }: { canManage?:
     cancelled: Array.isArray(orders) ? orders.filter((o: any) => o.status === "cancelled").length : 0,
   };
 
-  const filteredOrders = Array.isArray(orders) 
-    ? orders.filter((o: any) => filterStatus === "all" || o.status === filterStatus)
-    : [];
-
   const parseCustomerInfo = (address: string) => {
     if (!address) return { name: "N/A", phone: "N/A" };
     const parts = address.split(" - ");
@@ -48,6 +66,30 @@ export default function OrderManagementPanel({ canManage = true }: { canManage?:
       phone: (parts[1] || "N/A").trim(),
     };
   };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase().replace(/^#/, "");
+  const filteredOrders = Array.isArray(orders)
+    ? orders.filter((o: any) => {
+        if (filterStatus !== "all" && o.status !== filterStatus) return false;
+        if (!normalizedQuery) return true;
+        const orderCode = formatOrderCode(o.id).toLowerCase();
+        const customerCode = formatCustomerCode(o.user_id).toLowerCase();
+        const customer = parseCustomerInfo(o.shipping_address);
+        return (
+          orderCode.includes(normalizedQuery) ||
+          String(o.id).includes(normalizedQuery) ||
+          customerCode.includes(normalizedQuery) ||
+          String(o.user_id || "").includes(normalizedQuery) ||
+          customer.name.toLowerCase().includes(normalizedQuery) ||
+          customer.phone.toLowerCase().includes(normalizedQuery)
+        );
+      })
+    : [];
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const pageOrders = filteredOrders.slice(startIdx, startIdx + pageSize);
 
   const getInitials = (name: string) => {
     if (!name || name === "N/A" || name === "N_A") return "?";
@@ -172,7 +214,7 @@ export default function OrderManagementPanel({ canManage = true }: { canManage?:
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
-                {filteredOrders.map((order: any) => {
+                {pageOrders.map((order: any) => {
                   const customer = parseCustomerInfo(order.shipping_address);
                   const itemsCount = order.OrderItems?.length || 0;
                   const initials = getInitials(customer.name);
@@ -180,7 +222,12 @@ export default function OrderManagementPanel({ canManage = true }: { canManage?:
 
                   return (
                     <tr key={order.id} className="hover:bg-neutral-50 transition-colors">
-                      <td className="px-5 py-4 font-semibold text-neutral-800">#{order.id}</td>
+                      <td className="px-5 py-4">
+                        <p className="font-bold text-neutral-800">{formatOrderCode(order.id)}</p>
+                        {order.user_id != null && (
+                          <p className="text-[11px] font-medium text-neutral-400">{formatCustomerCode(order.user_id)}</p>
+                        )}
+                      </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">
@@ -214,33 +261,106 @@ export default function OrderManagementPanel({ canManage = true }: { canManage?:
                       <td className="px-5 py-4 text-xs text-neutral-500">
                         {order.createdAt ? new Date(order.createdAt).toLocaleDateString("vi-VN") : "N/A"}
                       </td>
-                      <td className="px-5 py-4 text-center flex justify-center gap-2">
-                        {canManage && order.status === "pending" && (
-                          <button
-                            type="button"
-                            onClick={() => mutation.mutate({ id: order.id, status: "confirmed" })}
-                            disabled={mutation.isPending}
-                            className="px-3 py-1 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-sm"
-                          >
-                            Xác nhận
-                          </button>
-                        )}
-                        {canManage && (order.status === "pending" || order.status === "confirmed") && (
-                          <button
-                            type="button"
-                            onClick={() => setCancellingOrderId(order.id)}
-                            disabled={mutation.isPending}
-                            className="px-3 py-1 bg-red-600 text-white text-xs font-bold rounded hover:bg-red-700 disabled:opacity-50 transition-colors shadow-sm"
-                          >
-                            Hủy
-                          </button>
-                        )}
+                      <td className="px-5 py-4 text-center">
+                        <div className="flex flex-wrap justify-center gap-1.5">
+                          {canManage && order.status === "pending" && (
+                            <button
+                              type="button"
+                              onClick={() => mutation.mutate({ id: order.id, status: "confirmed" })}
+                              disabled={mutation.isPending}
+                              className="rounded bg-blue-600 px-3 py-1 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              Xác nhận
+                            </button>
+                          )}
+                          {canManage && order.status === "confirmed" && (
+                            <button
+                              type="button"
+                              onClick={() => mutation.mutate({ id: order.id, status: "shipping" })}
+                              disabled={mutation.isPending}
+                              className="rounded bg-purple-600 px-3 py-1 text-xs font-bold text-white shadow-sm transition-colors hover:bg-purple-700 disabled:opacity-50"
+                            >
+                              Giao hàng
+                            </button>
+                          )}
+                          {canManage && order.status === "shipping" && (
+                            <button
+                              type="button"
+                              onClick={() => mutation.mutate({ id: order.id, status: "completed" })}
+                              disabled={mutation.isPending}
+                              className="rounded bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              Hoàn thành & Cộng điểm
+                            </button>
+                          )}
+                          {canManage && (order.status === "pending" || order.status === "confirmed") && (
+                            <button
+                              type="button"
+                              onClick={() => setCancellingOrderId(order.id)}
+                              disabled={mutation.isPending}
+                              className="rounded bg-red-600 px-3 py-1 text-xs font-bold text-white shadow-sm transition-colors hover:bg-red-700 disabled:opacity-50"
+                            >
+                              Hủy
+                            </button>
+                          )}
+                          {order.status === "completed" && (
+                            <span className="rounded bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                              Đã cộng điểm
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {filteredOrders.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-neutral-50/60 px-5 py-3 text-xs text-neutral-600">
+            <div className="flex flex-wrap items-center gap-3">
+              <span>
+                Hiển thị <strong>{startIdx + 1}</strong>–<strong>{Math.min(startIdx + pageSize, filteredOrders.length)}</strong> trong tổng số <strong>{filteredOrders.length}</strong> đơn hàng
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-neutral-500">
+                <span>Mỗi trang:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="rounded-lg border border-border bg-white px-2 py-1 text-xs font-semibold text-neutral-700 outline-none focus:border-primary"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
+              >
+                <ChevronLeft size={14} />
+                Trước
+              </button>
+              <span className="font-semibold text-neutral-700">
+                {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
+              >
+                Sau
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>
