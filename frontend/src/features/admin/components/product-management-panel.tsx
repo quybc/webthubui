@@ -241,9 +241,19 @@ export default function ProductManagementPanel() {
       const fd = new FormData();
       Object.entries(values).forEach(([key, value]) => {
         if (value !== undefined && value !== null) {
+          if (key === "brand_id" && Number(value) <= 0) return;
           fd.append(key, String(value));
         }
       });
+
+      // Wholesale input is hidden in the form; keep it valid within [original_price, price_retail]
+      const validWholesale =
+        editingProduct &&
+        values.price_wholesale >= values.original_price &&
+        values.price_wholesale <= values.price_retail
+          ? values.price_wholesale
+          : values.price_retail;
+      fd.set("price_wholesale", String(validWholesale));
 
       // Append variants JSON string if configured
       if (variantList.length > 0) {
@@ -354,7 +364,8 @@ export default function ProductManagementPanel() {
     },
     onError: (err: unknown) => {
       setAiSeoMode(null);
-      setAiSeoError(err instanceof Error ? err.message : "Không thể tạo nội dung AI lúc này.");
+      const apiMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setAiSeoError(apiMsg || (err instanceof Error ? err.message : "Không thể tạo nội dung AI lúc này."));
     },
   });
 
@@ -1820,22 +1831,31 @@ export default function ProductManagementPanel() {
               </div>
 
               {/* FORM FOOTER TRIGGER */}
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  form="product-slide-form"
-                  disabled={productMutation.isPending}
-                  className="rounded-xl bg-[#12372d] hover:bg-[#1f6a52] px-6 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
-                >
-                  {productMutation.isPending ? "Đang lưu..." : editingProduct ? "Cập nhật" : "Lưu sản phẩm"}
-                </button>
+              <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 space-y-2">
+                {productMutation.isError && (
+                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                    {(productMutation.error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+                      (productMutation.error as Error)?.message ||
+                      "Không thể lưu sản phẩm. Vui lòng kiểm tra lại thông tin."}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={closeForm}
+                    className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    form="product-slide-form"
+                    disabled={productMutation.isPending}
+                    className="rounded-xl bg-[#12372d] hover:bg-[#1f6a52] px-6 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+                  >
+                    {productMutation.isPending ? "Đang lưu..." : editingProduct ? "Cập nhật" : "Lưu sản phẩm"}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

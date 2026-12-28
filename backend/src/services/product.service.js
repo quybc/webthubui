@@ -54,6 +54,11 @@ const parseNullableNumber = (value) => {
   return parsed;
 };
 
+const parseOptionalId = (value) => {
+  const parsed = parseNullableNumber(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
+};
+
 const parseCoverImageIndex = (value) => {
   if (value === undefined || value === null || value === "") return null;
   const parsed = Number(value);
@@ -346,7 +351,7 @@ const createProduct = async (payload) => {
     flash_sale_percent: isFlashSale ? flashSalePercent : null,
     stock: payload.stock,
     category_id: payload.category_id,
-    brand_id: parseNullableNumber(payload.brand_id),
+    brand_id: parseOptionalId(payload.brand_id),
     brand: payload.brand || null,
     images: images.length ? JSON.stringify(images) : null,
     cover_image: coverImage,
@@ -453,7 +458,7 @@ const updateProduct = async (id, payload) => {
     flash_sale_percent: nextFlashSale ? nextFlashSalePercent : null,
     stock: payload?.stock ?? existing.stock,
     category_id: payload?.category_id ?? existing.category_id,
-    brand_id: payload?.brand_id !== undefined ? parseNullableNumber(payload.brand_id) : existing.brand_id,
+    brand_id: payload?.brand_id !== undefined ? parseOptionalId(payload.brand_id) : existing.brand_id,
     brand: payload?.brand ?? existing.brand,
     images: nextImages.length ? JSON.stringify(nextImages) : null,
     cover_image: nextCoverImage,
