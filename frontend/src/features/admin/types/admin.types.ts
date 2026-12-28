@@ -203,21 +203,57 @@ export type AdminBrand = {
 };
 
 export type AdminDashboardStats = {
+  totalRevenue?: number;
+  monthRevenue?: number;
+  weekRevenue?: number;
   todayRevenue: number;
+  totalOrders?: number;
   todayOrders: number;
+  pendingOrders?: number;
+  orderStatusCounts?: {
+    pending: number;
+    confirmed: number;
+    shipping: number;
+    completed: number;
+    cancelled: number;
+  };
   totalUsers: number;
+  newUsersThisMonth?: number;
   pendingWholesaleApplications: number;
+  productSummary?: {
+    totalProducts: number;
+    activeProducts: number;
+    hiddenProducts: number;
+    outOfStock: number;
+    lowStock: number;
+    flashSaleProducts: number;
+  };
+  totalCategories?: number;
+  totalBrands?: number;
+  activePromotions?: number;
+  topProducts?: {
+    id: number;
+    name: string;
+    sold: number;
+    revenue: number;
+    stock: number;
+  }[];
   dailyRevenue: {
     date: string;
+    shortDate?: string;
     dayLabel: string;
     revenue: number;
+    ordersCount?: number;
   }[];
   recentOrders: {
+    id?: number;
     code: string;
     customer: string;
     product: string;
     amount: number;
     status: string;
+    rawStatus?: string;
+    createdAt?: string;
   }[];
   lowStockProducts: {
     id: number;

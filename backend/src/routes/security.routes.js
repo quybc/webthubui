@@ -27,6 +27,10 @@ const policyKeys = [
   "SECURITY_PRODUCT_UPLOAD_MAX_MB",
   "SECURITY_BANNER_UPLOAD_MAX_MB",
   "SECURITY_DOCUMENT_UPLOAD_MAX_MB",
+  "SECURITY_ADMIN_IP_LIMIT_ENABLED",
+  "SECURITY_ADMIN_MAX_IPS",
+  "SECURITY_ADMIN_OTP_ENABLED",
+  "SECURITY_ADMIN_OTP_TRUST_DAYS",
 ];
 
 const policyTransformers = Object.fromEntries(policyKeys.map((key) => [key, (value) => String(value)]));
@@ -107,6 +111,44 @@ router.get("/admin/security/blocked", ...requireSecurityView, async (_req, res, 
   try {
     const data = await securityService.listBlockedStates();
     return sendSuccess(res, data, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/admin/security/admin-ips", ...requireSecurityView, async (_req, res, next) => {
+  try {
+    const [items, policy] = await Promise.all([
+      securityService.listAdminIps(),
+      securityService.getPolicyConfig(),
+    ]);
+    return sendSuccess(
+      res,
+      { items, enabled: policy.adminIpLimitEnabled, max_ips: policy.adminMaxIps },
+      "success",
+      200
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete("/admin/security/admin-ips", ...requireSecurityManage, async (req, res, next) => {
+  try {
+    const ip = String(req.body?.ip || req.query?.ip || "").trim();
+    const items = await securityService.removeAdminIp(ip);
+    await securityService.recordEvent({
+      event_type: "admin.ip_removed",
+      category: "auth",
+      severity: "info",
+      route: req.originalUrl,
+      method: req.method,
+      ip_address: req.ip,
+      identifier: ip || "ALL",
+      request_id: req.requestId,
+      metadata: { actor_user_id: req.user?.id || null },
+    });
+    return sendSuccess(res, { items }, ip ? "Đã xóa IP quản trị" : "Đã xóa toàn bộ danh sách IP quản trị", 200);
   } catch (err) {
     return next(err);
   }

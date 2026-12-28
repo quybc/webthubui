@@ -31,6 +31,7 @@ const validateLogin = validateWith((req) => ({
   body: {
     phone: requireNonEmpty(normalizePhone(req.body?.phone), "phone"),
     password: requireNonEmpty(req.body?.password, "password"),
+    trusted_device_token: req.body?.trusted_device_token ? String(req.body.trusted_device_token).trim() : "",
   },
 }));
 
@@ -73,6 +74,16 @@ router.post(
   validateLogin,
   authSensitiveRateLimit({ scope: "auth_login", identifier: (req) => req.body?.phone }),
   authController.login,
+);
+router.post(
+  "/login/verify-admin-otp",
+  authSensitiveRateLimit({ scope: "auth_admin_otp", identifier: (req) => req.ip || "admin_otp" }),
+  authController.verifyAdminLoginOtp,
+);
+router.post(
+  "/login/resend-admin-otp",
+  authSensitiveRateLimit({ scope: "auth_admin_otp_resend", identifier: (req) => req.ip || "admin_otp" }),
+  authController.resendAdminLoginOtp,
 );
 router.post(
   "/activate/request-otp",

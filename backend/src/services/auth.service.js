@@ -13,6 +13,37 @@ const OTP_PURPOSES = {
   FORGOT_PASSWORD: "forgot_password",
   ACCOUNT_ACTIVATION: "account_activation",
   REGISTER_VERIFY: "register_verify",
+  ADMIN_LOGIN: "admin_login",
+};
+
+const isInternalUserRecord = (userWithRole) => {
+  const roleName = userWithRole?.Role?.name;
+  return Boolean(userWithRole?.is_super_admin) || roleName === ROLES.ADMIN || roleName === ROLES.STAFF;
+};
+
+const maskPhone = (phone) => {
+  const raw = String(phone || "").trim();
+  if (raw.length <= 6) return raw;
+  return `${raw.slice(0, 3)}****${raw.slice(-3)}`;
+};
+
+const isValidAdminTrustToken = (token, userId) => {
+  if (!token) return false;
+  try {
+    const decoded = jwt.verify(String(token), env.jwt.secret);
+    return decoded?.purpose === "admin_2fa_trust" && Number(decoded?.sub) === Number(userId);
+  } catch {
+    return false;
+  }
+};
+
+const signAdminTrustToken = (userId, trustDays) => {
+  const days = Math.max(1, Number(trustDays) || 3);
+  return jwt.sign(
+    { sub: userId, purpose: "admin_2fa_trust" },
+    env.jwt.secret,
+    { expiresIn: `${days}d` }
+  );
 };
 
 const OTP_EXPIRES_MS = 5 * 60 * 1000;
@@ -190,8 +221,8 @@ const verifyPhoneOtpOrThrow = async ({ phone, otp_code, purpose = OTP_PURPOSES.F
   return otpRecord;
 };
 
-const login = async (payload) => {
-  const { phone, password } = payload || {};
+const login = async (payload, reqMeta = {}) => {
+  const { phone, password, trusted_device_token } = payload || {};
   if (!phone || !password) throw new AppError("phone, password are required", 400);
 
   const user = await userRepository.findByPhoneVariants(buildPhoneVariants(phone.trim()));
@@ -218,11 +249,130 @@ const login = async (payload) => {
   if (!ok) throw new AppError("Mat khau khong chinh xac", 401);
 
   const userWithRole = await userRepository.findByIdWithRole(user.id);
+  const securityService = require("./security.service");
+
+  if (isInternalUserRecord(userWithRole)) {
+    const ipCheck = await securityService.checkAndTrackAdminIp({
+      ip: reqMeta.ip,
+      userId: user.id,
+      identifier: userWithRole.Profile?.phone || userWithRole.email || phone.trim(),
+    });
+    if (!ipCheck.allowed) {
+      throw new AppError(
+        `Đã vượt quá giới hạn truy cập quản trị (${ipCheck.max} IP). Vui lòng liên hệ quản trị viên để gỡ bớt IP cũ.`,
+        403,
+        { code: "ADMIN_IP_LIMIT_EXCEEDED" }
+      );
+    }
+
+    const policy = await securityService.getPolicyConfig();
+    if (policy.adminOtpEnabled && !isValidAdminTrustToken(trusted_device_token, user.id)) {
+      const targetPhone = String(userWithRole.Profile?.phone || phone.trim()).trim();
+      if (!targetPhone) {
+        throw new AppError("Tài khoản quản trị chưa có số điện thoại Zalo để nhận OTP.", 400);
+      }
+      const otpResult = await issuePhoneOtp({
+        phone: targetPhone,
+        purpose: OTP_PURPOSES.ADMIN_LOGIN,
+      });
+      const challengeToken = jwt.sign(
+        { sub: user.id, phone: targetPhone, purpose: "admin_login_challenge" },
+        env.jwt.secret,
+        { expiresIn: "10m" }
+      );
+      return {
+        otp_required: true,
+        challenge_token: challengeToken,
+        phone_masked: maskPhone(targetPhone),
+        trust_days: policy.adminOtpTrustDays,
+        retry_after_seconds: otpResult.retry_after_seconds,
+        expires_in_seconds: otpResult.expires_in_seconds,
+      };
+    }
+  }
+
   const token = jwt.sign({ sub: user.id }, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
 
   return {
     token,
     user: toSafeUser(userWithRole),
+  };
+};
+
+const verifyAdminLoginOtp = async ({ challenge_token, otp_code }, reqMeta = {}) => {
+  if (!challenge_token || !otp_code) {
+    throw new AppError("Vui lòng nhập đầy đủ mã xác thực OTP.", 400);
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(String(challenge_token), env.jwt.secret);
+  } catch {
+    throw new AppError("Phiên xác thực OTP đã hết hạn. Vui lòng đăng nhập lại.", 401, {
+      code: "OTP_CHALLENGE_EXPIRED",
+    });
+  }
+  if (decoded?.purpose !== "admin_login_challenge" || !decoded?.sub || !decoded?.phone) {
+    throw new AppError("Phiên xác thực OTP không hợp lệ.", 401);
+  }
+
+  const otpRecord = await verifyPhoneOtpOrThrow({
+    phone: String(decoded.phone),
+    otp_code: String(otp_code).trim(),
+    purpose: OTP_PURPOSES.ADMIN_LOGIN,
+  });
+  await otpRecord.update({ is_verified: true, verified_at: new Date() });
+
+  const userWithRole = await userRepository.findByIdWithRole(decoded.sub);
+  if (!userWithRole || !userWithRole.is_active) {
+    throw new AppError("Tài khoản đã bị khóa hoặc không tồn tại.", 401);
+  }
+
+  const securityService = require("./security.service");
+  const ipCheck = await securityService.checkAndTrackAdminIp({
+    ip: reqMeta.ip,
+    userId: userWithRole.id,
+    identifier: userWithRole.Profile?.phone || userWithRole.email || decoded.phone,
+  });
+  if (!ipCheck.allowed) {
+    throw new AppError(
+      `Đã vượt quá giới hạn truy cập quản trị (${ipCheck.max} IP). Vui lòng liên hệ quản trị viên để gỡ bớt IP cũ.`,
+      403,
+      { code: "ADMIN_IP_LIMIT_EXCEEDED" }
+    );
+  }
+
+  const policy = await securityService.getPolicyConfig();
+  const token = jwt.sign({ sub: userWithRole.id }, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
+  const trusted_device_token = signAdminTrustToken(userWithRole.id, policy.adminOtpTrustDays);
+
+  return {
+    token,
+    trusted_device_token,
+    trust_days: policy.adminOtpTrustDays,
+    user: toSafeUser(userWithRole),
+  };
+};
+
+const resendAdminLoginOtp = async ({ challenge_token }) => {
+  if (!challenge_token) throw new AppError("Phiên xác thực OTP không hợp lệ.", 400);
+  let decoded;
+  try {
+    decoded = jwt.verify(String(challenge_token), env.jwt.secret);
+  } catch {
+    throw new AppError("Phiên xác thực OTP đã hết hạn. Vui lòng đăng nhập lại.", 401);
+  }
+  if (decoded?.purpose !== "admin_login_challenge" || !decoded?.phone) {
+    throw new AppError("Phiên xác thực OTP không hợp lệ.", 401);
+  }
+  const otpResult = await issuePhoneOtp({
+    phone: String(decoded.phone),
+    purpose: OTP_PURPOSES.ADMIN_LOGIN,
+  });
+  return {
+    success: true,
+    phone_masked: maskPhone(decoded.phone),
+    retry_after_seconds: otpResult.retry_after_seconds,
+    expires_in_seconds: otpResult.expires_in_seconds,
   };
 };
 
@@ -466,6 +616,8 @@ module.exports = {
   register,
   registerRetail,
   login,
+  verifyAdminLoginOtp,
+  resendAdminLoginOtp,
   logout,
   sendRegisterOtp,
   verifyRegisterOtp,

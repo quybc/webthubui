@@ -29,20 +29,36 @@ const toApiClientError = (error: unknown) => {
 type LoginPayload = {
   phone: string;
   password: string;
+  trusted_device_token?: string;
+};
+
+export type LoginUser = {
+  id: number;
+  role: string;
+  permissions?: string[];
+  is_super_admin?: boolean;
+  email?: string;
+  phone?: string;
+  full_name: string;
+  wholesale_approved?: boolean;
 };
 
 type LoginData = {
   token: string;
-  user: {
-    id: number;
-    role: string;
-    permissions?: string[];
-    is_super_admin?: boolean;
-    email?: string;
-    phone?: string;
-    full_name: string;
-    wholesale_approved?: boolean;
-  };
+  user: LoginUser;
+  trusted_device_token?: string;
+};
+
+type LoginResponseData = {
+  token?: string;
+  user?: LoginUser;
+  otp_required?: boolean;
+  challenge_token?: string;
+  phone_masked?: string;
+  trust_days?: number;
+  retry_after_seconds?: number;
+  expires_in_seconds?: number;
+  trusted_device_token?: string;
 };
 
 export type RegisterPayload = {
@@ -103,12 +119,35 @@ type ResetPasswordData = {
   success?: boolean;
   message?: string;
   token?: string;
-  user?: LoginData["user"];
+  user?: LoginUser;
 };
 
 export const loginWithPassword = async (payload: LoginPayload) => {
   try {
-    const res = await api.post<ApiResponse<LoginData>>("/api/auth/login", payload);
+    const res = await api.post<ApiResponse<LoginResponseData>>("/api/auth/login", payload);
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    throw toApiClientError(error);
+  }
+};
+
+export const verifyAdminLoginOtp = async (payload: { challenge_token: string; otp_code: string }) => {
+  try {
+    const res = await api.post<ApiResponse<LoginResponseData>>("/api/auth/login/verify-admin-otp", payload);
+    if (!res.data.success) throw new Error(res.data.message);
+    return res.data.data;
+  } catch (error) {
+    throw toApiClientError(error);
+  }
+};
+
+export const resendAdminLoginOtp = async (challenge_token: string) => {
+  try {
+    const res = await api.post<ApiResponse<{ success: boolean; phone_masked: string; retry_after_seconds: number }>>(
+      "/api/auth/login/resend-admin-otp",
+      { challenge_token }
+    );
     if (!res.data.success) throw new Error(res.data.message);
     return res.data.data;
   } catch (error) {

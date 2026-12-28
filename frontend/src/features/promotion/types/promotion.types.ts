@@ -46,14 +46,70 @@ export interface PromotionKPIStats {
   roi: number;
 }
 
-export interface PromotionAnalyticsItem {
+export interface PromotionAnalyticsSummary {
+  activeVouchers: number;
+  totalVouchers: number;
+  totalOrdersAll: number;
+  ordersWithVoucher: number;
+  voucherOrderRate: number;
+  totalUsageCount: number;
+  cancelledUsageCount: number;
+  totalCost: number;
+  attributedRevenue: number;
+  attributedGrossRevenue: number;
+  avgOrderValueWithVoucher: number;
+  avgOrderValueWithoutVoucher: number;
+  avgDiscountRate: number;
+  uniqueCustomers: number;
+  roi: number;
+  periodDays: number | "all";
+}
+
+export interface PromotionAnalyticsCampaign {
   discount_id: number;
-  usageCount: number;
+  code: string | null;
+  name: string | null;
+  promotion_type: string;
+  discount_type: string;
+  discount_value: number;
+  status: string;
+  is_active: boolean;
+  isCurrentlyActive: boolean;
+  start_date: string;
+  end_date: string;
+  usage_limit: number;
+  usage_count: number;
+  usedOrders: number;
+  cancelledOrders: number;
+  usageRate: number | null;
+  uniqueCustomers: number;
   totalCost: number;
   totalRevenue: number;
-  Discount: {
-    name: string | null;
-    code: string | null;
-    promotion_type: string;
-  };
+  grossRevenue: number;
+  avgOrderValue: number;
+  roi: number;
+  lastUsedAt: string | null;
+}
+
+export interface PromotionAnalyticsTrendPoint {
+  date: string;
+  label: string;
+  orders: number;
+  cost: number;
+  revenue: number;
+}
+
+export interface PromotionAnalyticsAlert {
+  type: "exhausted" | "near_limit" | "expiring_soon" | "unused";
+  severity: "danger" | "warning" | "info";
+  discount_id: number;
+  code: string | null;
+  message: string;
+}
+
+export interface PromotionAnalyticsReport {
+  summary: PromotionAnalyticsSummary;
+  campaigns: PromotionAnalyticsCampaign[];
+  dailyTrend: PromotionAnalyticsTrendPoint[];
+  alerts: PromotionAnalyticsAlert[];
 }

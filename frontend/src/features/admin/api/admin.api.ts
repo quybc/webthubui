@@ -885,6 +885,28 @@ export const unblockSecurityEntry = async (id: number) => {
   return unwrap(res.data);
 };
 
+export type AdminActiveIpEntry = {
+  ip: string;
+  user_id: number | null;
+  identifier: string;
+  first_seen_at: string;
+  last_seen_at: string;
+};
+
+export const getSecurityAdminIps = async () => {
+  const res = await api.get<ApiResponse<{ items: AdminActiveIpEntry[]; enabled: boolean; max_ips: number }>>(
+    "/api/admin/security/admin-ips"
+  );
+  return unwrap(res.data);
+};
+
+export const removeSecurityAdminIp = async (ip?: string) => {
+  const res = await api.delete<ApiResponse<{ items: AdminActiveIpEntry[] }>>("/api/admin/security/admin-ips", {
+    data: ip ? { ip } : {},
+  });
+  return unwrap(res.data);
+};
+
 export const getSecurityFindings = async (): Promise<SecurityFinding[]> => {
   const res = await api.get<ApiResponse<SecurityFinding[]>>("/api/admin/security/findings");
   return unwrap(res.data);

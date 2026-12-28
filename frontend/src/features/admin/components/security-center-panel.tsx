@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, History, RefreshCw, Save, Shield, ShieldCheck, Unlock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, History, RefreshCw, Save, Shield, ShieldCheck, Trash2, Unlock } from "lucide-react";
 import {
   getSecurityActivity,
+  getSecurityAdminIps,
   getSecurityBlocked,
   getSecurityFindings,
   getSecurityOverview,
   getSecurityPolicies,
+  removeSecurityAdminIp,
   unblockSecurityEntry,
   updateSecurityFinding,
   updateSecurityPolicies,
@@ -38,6 +40,24 @@ type FieldDef = {
 };
 
 const POLICY_GROUPS: Array<{ title: string; desc: string; toggleKey?: string; toggleLabel?: string; fields: FieldDef[] }> = [
+  {
+    title: "Giới hạn số IP truy cập quản trị",
+    desc: "Chỉ cho phép tối đa số lượng IP đã cấu hình truy cập Admin/Nhân viên. IP vượt quá sẽ bị chặn.",
+    toggleKey: "SECURITY_ADMIN_IP_LIMIT_ENABLED",
+    toggleLabel: "Bật giới hạn IP",
+    fields: [
+      { key: "SECURITY_ADMIN_MAX_IPS", label: "Số IP tối đa được phép", hint: "VD: 2 hoặc 3 IP" },
+    ],
+  },
+  {
+    title: "Xác thực OTP Zalo khi đăng nhập Admin / NV",
+    desc: "Khi bật, tài khoản quản trị phải nhập OTP gửi qua Zalo. Thiết bị đã xác thực được ghi nhớ theo số ngày bên dưới.",
+    toggleKey: "SECURITY_ADMIN_OTP_ENABLED",
+    toggleLabel: "Bật OTP Zalo (2FA)",
+    fields: [
+      { key: "SECURITY_ADMIN_OTP_TRUST_DAYS", label: "Số ngày tin cậy thiết bị", hint: "VD: 3 ngày (sau 3 ngày hỏi OTP lại)" },
+    ],
+  },
   {
     title: "Chống dò mật khẩu (Đăng nhập)",
     desc: "Tự động tạm khóa khi có quá nhiều lần nhập sai liên tiếp.",
@@ -97,8 +117,18 @@ export default function SecurityCenterPanel() {
   const overviewQuery = useQuery({ queryKey: ["security-overview"], queryFn: getSecurityOverview });
   const policiesQuery = useQuery({ queryKey: ["security-policies"], queryFn: getSecurityPolicies });
   const blockedQuery = useQuery({ queryKey: ["security-blocked"], queryFn: getSecurityBlocked, refetchInterval: 15_000 });
+  const adminIpsQuery = useQuery({ queryKey: ["security-admin-ips"], queryFn: getSecurityAdminIps, refetchInterval: 30_000 });
   const activityQuery = useQuery({ queryKey: ["security-activity"], queryFn: () => getSecurityActivity(25) });
   const findingsQuery = useQuery({ queryKey: ["security-findings"], queryFn: getSecurityFindings });
+
+  const removeIpMutation = useMutation({
+    mutationFn: (ip?: string) => removeSecurityAdminIp(ip),
+    onSuccess: async (_data, ip) => {
+      setUnblockMsg(ip ? `Đã xóa IP quản trị ${ip}.` : "Đã xóa toàn bộ IP quản trị đang lưu.");
+      await qc.invalidateQueries({ queryKey: ["security-admin-ips"] });
+      setTimeout(() => setUnblockMsg(""), 4000);
+    },
+  });
 
   const unblockMutation = useMutation({
     mutationFn: unblockSecurityEntry,
@@ -121,8 +151,11 @@ export default function SecurityCenterPanel() {
   const savePolicies = useMutation({
     mutationFn: updateSecurityPolicies,
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["security-policies"] });
-      await qc.invalidateQueries({ queryKey: ["security-overview"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["security-policies"] }),
+        qc.invalidateQueries({ queryKey: ["security-overview"] }),
+        qc.invalidateQueries({ queryKey: ["security-admin-ips"] }),
+      ]);
       setSavedMsg("Đã lưu chính sách bảo mật.");
     },
     onError: () => setSavedMsg(""),
@@ -161,6 +194,8 @@ export default function SecurityCenterPanel() {
   const overview = overviewQuery.data!;
   const findings = findingsQuery.data!;
   const blockedList = blockedQuery.data || [];
+  const adminIpData = adminIpsQuery.data;
+  const adminIpList = adminIpData?.items || [];
   const activity = activityQuery.data!;
 
   const tabBtn = (tab: SecurityTab, label: string, Icon: typeof Shield, badge?: number) => (
@@ -370,6 +405,76 @@ export default function SecurityCenterPanel() {
                     <tr>
                       <td colSpan={6} className="px-3 py-6 text-center text-slate-400">
                         Hiện không có tài khoản hoặc IP nào đang bị chặn.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  IP quản trị đang ghi nhận ({adminIpList.length}/{adminIpData?.max_ips ?? 3})
+                  {!adminIpData?.enabled && (
+                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                      Đang tắt giới hạn
+                    </span>
+                  )}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Xóa bớt IP cũ nếu nhân viên đổi mạng Wi-Fi/4G và bị báo vượt giới hạn truy cập.
+                </p>
+              </div>
+              {adminIpList.length > 0 && (
+                <button
+                  type="button"
+                  disabled={removeIpMutation.isPending}
+                  onClick={() => removeIpMutation.mutate(undefined)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Xóa tất cả
+                </button>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 uppercase text-slate-500">
+                    <th className="px-3 py-2.5">Địa chỉ IP</th>
+                    <th className="px-3 py-2.5">Tài khoản gần nhất</th>
+                    <th className="px-3 py-2.5">Lần truy cập cuối</th>
+                    <th className="px-3 py-2.5 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {adminIpList.map((item) => (
+                    <tr key={item.ip} className="hover:bg-slate-50/60">
+                      <td className="px-3 py-2.5 font-mono font-bold text-slate-800">{item.ip}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{item.identifier || "-"}</td>
+                      <td className="px-3 py-2.5 text-slate-500">
+                        {item.last_seen_at ? new Date(item.last_seen_at).toLocaleString("vi-VN") : "-"}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <button
+                          type="button"
+                          disabled={removeIpMutation.isPending}
+                          onClick={() => removeIpMutation.mutate(item.ip)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa IP
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {adminIpList.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-5 text-center text-slate-400">
+                        Chưa ghi nhận IP quản trị nào.
                       </td>
                     </tr>
                   )}

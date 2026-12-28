@@ -20,7 +20,7 @@ If your PostgreSQL requires SSL (common on managed DB), set:
 
 Optional: bootstrap an admin account by setting:
 
-- `ADMIN_EMAIL`
+- `ADMIN_PHONE`
 - `ADMIN_PASSWORD`
 - `ADMIN_FULL_NAME`
 

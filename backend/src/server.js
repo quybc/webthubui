@@ -9,6 +9,7 @@ const bcrypt = require("bcrypt");
 const { DataTypes } = require("sequelize");
 const { ROLES } = require("./utils/constants");
 const { PERMISSION_DEFINITIONS } = require("./utils/permissions");
+const { buildPhoneVariants } = require("./utils/phone");
 const securityService = require("./services/security.service");
 
 const ensureDir = (dirPath) => {
@@ -666,12 +667,22 @@ const start = async () => {
 
   const adminEmail = env.admin.email;
   const adminPassword = env.admin.password;
+  const adminPhone = env.admin.phone;
   const adminFullName = env.admin.fullName;
   if (!adminPassword) {
     throw new Error("Missing required env var: ADMIN_PASSWORD");
   }
+  if (!adminPhone && !adminEmail) {
+    throw new Error("Missing required env var: ADMIN_PHONE");
+  }
   const adminRole = await userRepository.createRoleIfMissing(ROLES.ADMIN);
-  const existing = await userRepository.findByEmail(adminEmail);
+  const phoneVariants = adminPhone ? buildPhoneVariants(adminPhone) : [];
+  let existing = adminPhone
+    ? await userRepository.findByPhoneVariants(phoneVariants.length ? phoneVariants : [adminPhone])
+    : null;
+  if (!existing && adminEmail) {
+    existing = await userRepository.findByEmail(adminEmail);
+  }
   const password_hash = await bcrypt.hash(adminPassword, 10);
 
   let adminUserId = existing?.id || null;
@@ -679,7 +690,8 @@ const start = async () => {
   if (!existing) {
     const createdAdmin = await userRepository.create({
       full_name: adminFullName,
-      email: adminEmail,
+      email: adminEmail || null,
+      phone: adminPhone || null,
       password_hash,
       role_id: adminRole.id,
       wholesale_approved: true,
@@ -688,14 +700,17 @@ const start = async () => {
     });
     adminUserId = createdAdmin.id;
   } else {
-    await userRepository.updateById(existing.id, {
+    const updateData = {
       full_name: adminFullName,
       password_hash,
       role_id: adminRole.id,
       wholesale_approved: true,
       is_active: true,
       is_super_admin: true,
-    });
+    };
+    if (adminPhone) updateData.phone = adminPhone;
+    if (adminEmail) updateData.email = adminEmail;
+    await userRepository.updateById(existing.id, updateData);
     adminUserId = existing.id;
   }
   const customerMasterService = require("./services/customerMaster.service");

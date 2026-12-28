@@ -31,8 +31,9 @@ const env = {
   },
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   admin: {
-    email: process.env.ADMIN_EMAIL || "admin@shopthubui.local",
+    email: String(process.env.ADMIN_EMAIL || "").trim(),
     password: process.env.ADMIN_PASSWORD || "",
+    phone: String(process.env.ADMIN_PHONE || "").trim(),
     fullName: process.env.ADMIN_FULL_NAME || "Admin",
   },
   smtp: {

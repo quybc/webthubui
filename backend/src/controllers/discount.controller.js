@@ -100,7 +100,7 @@ const getPromotionKPIs = async (req, res, next) => {
 
 const getPromotionAnalyticsReport = async (req, res, next) => {
   try {
-    const report = await discountService.getPromotionAnalyticsReport();
+    const report = await discountService.getPromotionAnalyticsReport(req.query);
     return sendSuccess(res, report, "success");
   } catch (error) {
     next(error);

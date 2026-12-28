@@ -388,97 +388,220 @@ const cancelMyOrder = async (orderId, requester) => {
 };
 
 const getDashboardStats = async () => {
-  const today = new Date();
+  const { Op } = require("sequelize");
+  const { Order, OrderItem, Product, Category, Brand, Discount, User, Role } = require("../models");
+
+  const now = new Date();
+  const today = new Date(now);
   today.setHours(0, 0, 0, 0);
 
-  const sevenDaysAgo = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const sevenDaysAgo = new Date(now);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
   sevenDaysAgo.setHours(0, 0, 0, 0);
 
-  // 1. Get orders since 7 days ago
-  const orders = await orderRepository.getOrdersSince(sevenDaysAgo);
+  const [
+    allOrders,
+    userStats,
+    newUsersThisMonth,
+    recentOrdersRaw,
+    lowStockProductsRaw,
+    productStats,
+    totalCategories,
+    totalBrands,
+    activePromotions,
+    validOrderItems,
+  ] = await Promise.all([
+    Order.findAll({ attributes: ["id", "status", "total_amount", "createdAt"] }),
+    userRepository.getUserStats(),
+    User.count({
+      where: { createdAt: { [Op.gte]: monthStart } },
+      include: [
+        {
+          model: Role,
+          where: { name: { [Op.in]: [ROLES.RETAIL_CUSTOMER, ROLES.WHOLESALE_CUSTOMER] } },
+          required: true,
+        },
+      ],
+    }),
+    orderRepository.getRecentOrders(6),
+    Product.findAll({
+      where: { stock: { [Op.lte]: 15 } },
+      attributes: ["id", "name", "stock", "is_active"],
+      order: [["stock", "ASC"]],
+      limit: 6,
+    }),
+    productRepository.getProductStats(),
+    Category.count(),
+    Brand.count(),
+    Discount.count({
+      where: {
+        is_active: true,
+        status: "active",
+        end_date: { [Op.gte]: now },
+      },
+    }),
+    OrderItem.findAll({
+      attributes: ["product_id", "quantity", "subtotal"],
+      include: [
+        {
+          model: Order,
+          attributes: [],
+          where: { status: { [Op.ne]: "cancelled" } },
+          required: true,
+        },
+        {
+          model: Product,
+          attributes: ["id", "name", "price_retail", "stock"],
+          required: false,
+        },
+      ],
+    }),
+  ]);
 
-  // 2. Today stats
-  const ordersToday = orders.filter(o => new Date(o.createdAt) >= today);
-  const todayRevenue = ordersToday
-    .filter(o => o.status !== "cancelled")
-    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-  const todayOrders = ordersToday.length;
-  const pendingOrders = orders.filter(o => o.status === "pending").length;
+  const orderStatusCounts = {
+    pending: 0,
+    confirmed: 0,
+    shipping: 0,
+    completed: 0,
+    cancelled: 0,
+  };
 
-  // 3. Weekly revenue growth (last 7 days breakdown)
+  let totalRevenue = 0;
+  let monthRevenue = 0;
+  let weekRevenue = 0;
+  let todayRevenue = 0;
+  let todayOrders = 0;
+
+  for (const o of allOrders) {
+    const st = o.status;
+    if (Object.prototype.hasOwnProperty.call(orderStatusCounts, st)) {
+      orderStatusCounts[st] += 1;
+    }
+    const amt = Number(o.total_amount || 0);
+    const created = new Date(o.createdAt);
+
+    if (st === "completed") {
+      totalRevenue += amt;
+    }
+    if (created >= monthStart && st !== "cancelled") {
+      monthRevenue += amt;
+    }
+    if (created >= sevenDaysAgo && st !== "cancelled") {
+      weekRevenue += amt;
+    }
+    if (created >= today) {
+      todayOrders += 1;
+      if (st !== "cancelled") {
+        todayRevenue += amt;
+      }
+    }
+  }
+
+  // Doanh thu 7 ngày gần nhất
   const dailyRevenue = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
+    const d = new Date(now);
     d.setDate(d.getDate() - i);
     d.setHours(0, 0, 0, 0);
-    
+
     const nextDay = new Date(d);
     nextDay.setDate(nextDay.getDate() + 1);
 
-    const dayOrders = orders.filter(
+    const dayOrders = allOrders.filter(
       (o) => new Date(o.createdAt) >= d && new Date(o.createdAt) < nextDay && o.status !== "cancelled"
     );
     const revenue = dayOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-
     const dayIndex = d.getDay();
-    const dayLabel = dayIndex === 0 ? "Chủ nhật" : `Thứ ${dayIndex + 1}`;
+    const dayLabel = dayIndex === 0 ? "CN" : `T${dayIndex + 1}`;
+    const shortDate = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 
     dailyRevenue.push({
       date: d.toISOString().split("T")[0],
-      dayLabel,
-      revenue
+      shortDate,
+      dayLabel: `${dayLabel} (${shortDate})`,
+      revenue,
+      ordersCount: dayOrders.length,
     });
   }
 
-  // 4. User stats (Khách mới, total users, pending applications)
-  const userStats = await userRepository.getUserStats();
-  
-  // 5. Recent orders
-  const recentOrdersRaw = await orderRepository.getRecentOrders(5);
+  // Top 5 sản phẩm bán chạy (tính từ đơn không hủy)
+  const productSalesMap = new Map();
+  for (const item of validOrderItems) {
+    const pid = item.product_id;
+    if (!pid) continue;
+    const prev = productSalesMap.get(pid) || {
+      id: pid,
+      name: item.Product?.name || `Sản phẩm #${pid}`,
+      sold: 0,
+      revenue: 0,
+      stock: item.Product?.stock ?? 0,
+    };
+    prev.sold += Number(item.quantity || 0);
+    prev.revenue += Number(item.subtotal || 0);
+    productSalesMap.set(pid, prev);
+  }
+  const topProducts = Array.from(productSalesMap.values())
+    .sort((a, b) => b.sold - a.sold || b.revenue - a.revenue)
+    .slice(0, 5);
+
+  const STATUS_TEXT = {
+    pending: "Chờ xác nhận",
+    confirmed: "Đã xác nhận",
+    shipping: "Đang giao",
+    completed: "Hoàn thành",
+    cancelled: "Đã hủy",
+  };
+
   const recentOrders = recentOrdersRaw.map((o) => {
     const items = o.OrderItems || [];
     const productsSummary = items
       .map((it) => `${it.Product?.name || "Sản phẩm"} (x${it.quantity})`)
       .join(", ");
-    
-    let statusText = o.status;
-    if (o.status === "completed") statusText = "Đã giao";
-    else if (o.status === "cancelled") statusText = "Đã hủy";
-    else if (o.status === "pending") statusText = "Chờ duyệt";
-    else if (o.status === "confirmed") statusText = "Đang xử lý";
-    else if (o.status === "shipping") statusText = "Chờ giao";
+    const addrParts = String(o.shipping_address || "").split(" - ");
+    const customerName =
+      o.User?.Profile?.full_name || (addrParts[0] || "").trim() || o.User?.email || "Khách hàng";
 
     return {
-      code: `#ORD-${o.id}`,
-      customer: o.User?.Profile?.full_name || o.User?.email || "Khách hàng",
+      id: o.id,
+      code: formatPrefixedCode("DH", o.id),
+      customer: customerName,
       product: productsSummary || "Không có chi tiết",
       amount: Number(o.total_amount || 0),
-      status: statusText
+      status: STATUS_TEXT[o.status] || o.status,
+      rawStatus: o.status,
+      createdAt: o.createdAt,
     };
   });
 
-  // 6. Low stock products (Kiểm soát kho)
-  const lowStockProductsRaw = await productRepository.getLowStockProducts(4);
   const lowStockProducts = lowStockProductsRaw.map((p) => ({
     id: p.id,
     name: p.name,
-    stock: p.stock
+    stock: Number(p.stock || 0),
   }));
 
-  // 7. General product stats (to get count of low stock, etc.)
-  const productStats = await productRepository.getProductStats();
-
   return {
+    totalRevenue,
+    monthRevenue,
+    weekRevenue,
     todayRevenue,
+    totalOrders: allOrders.length,
     todayOrders,
-    pendingOrders,
+    pendingOrders: orderStatusCounts.pending,
+    orderStatusCounts,
     totalUsers: userStats.totalUsers,
+    newUsersThisMonth,
     pendingWholesaleApplications: userStats.pendingWholesaleApplications,
+    productSummary: productStats,
+    totalCategories,
+    totalBrands,
+    activePromotions,
+    topProducts,
     dailyRevenue,
     recentOrders,
     lowStockProducts,
-    totalLowStockProductsCount: productStats.lowStock
+    totalLowStockProductsCount: productStats.lowStock + productStats.outOfStock,
   };
 };
 

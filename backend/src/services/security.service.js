@@ -47,7 +47,87 @@ const getPolicyConfig = async () => {
     productUploadMaxMb: toInt(map.SECURITY_PRODUCT_UPLOAD_MAX_MB, 8),
     bannerUploadMaxMb: toInt(map.SECURITY_BANNER_UPLOAD_MAX_MB, 25),
     documentUploadMaxMb: toInt(map.SECURITY_DOCUMENT_UPLOAD_MAX_MB, 5),
+    adminIpLimitEnabled: isTruthy(map.SECURITY_ADMIN_IP_LIMIT_ENABLED),
+    adminMaxIps: Math.max(1, toInt(map.SECURITY_ADMIN_MAX_IPS, 3)),
+    adminOtpEnabled: isTruthy(map.SECURITY_ADMIN_OTP_ENABLED),
+    adminOtpTrustDays: Math.max(1, toInt(map.SECURITY_ADMIN_OTP_TRUST_DAYS, 3)),
   };
+};
+
+const ADMIN_ACTIVE_IPS_KEY = "SECURITY_ADMIN_ACTIVE_IPS";
+
+const listAdminIps = async () => {
+  const row = await SystemSetting.findOne({ where: { key: ADMIN_ACTIVE_IPS_KEY } });
+  const parsed = parseJson(row?.value, []);
+  return Array.isArray(parsed) ? parsed : [];
+};
+
+const saveAdminIps = async (list) => {
+  const [setting] = await SystemSetting.findOrCreate({
+    where: { key: ADMIN_ACTIVE_IPS_KEY },
+    defaults: { value: JSON.stringify(list) },
+  });
+  setting.value = JSON.stringify(list);
+  await setting.save();
+  return list;
+};
+
+const checkAndTrackAdminIp = async ({ ip, userId = null, identifier = "" }) => {
+  const policy = await getPolicyConfig();
+  if (!policy.adminIpLimitEnabled) return { allowed: true };
+
+  const cleanIp = String(ip || "").trim();
+  if (!cleanIp) return { allowed: true };
+
+  const list = await listAdminIps();
+  const nowIso = new Date().toISOString();
+  const idx = list.findIndex((item) => item.ip === cleanIp);
+
+  if (idx !== -1) {
+    list[idx] = {
+      ...list[idx],
+      user_id: userId ?? list[idx].user_id,
+      identifier: identifier || list[idx].identifier,
+      last_seen_at: nowIso,
+    };
+    await saveAdminIps(list);
+    return { allowed: true, count: list.length, max: policy.adminMaxIps };
+  }
+
+  if (list.length >= policy.adminMaxIps) {
+    await recordEvent({
+      event_type: "admin.ip_limit_blocked",
+      category: "auth",
+      severity: "warning",
+      route: "/api/admin",
+      method: "AUTH",
+      ip_address: cleanIp,
+      identifier: identifier || null,
+      metadata: { current_ips: list.length, max_ips: policy.adminMaxIps, user_id: userId },
+    });
+    return { allowed: false, count: list.length, max: policy.adminMaxIps };
+  }
+
+  list.push({
+    ip: cleanIp,
+    user_id: userId,
+    identifier: identifier || "",
+    first_seen_at: nowIso,
+    last_seen_at: nowIso,
+  });
+  await saveAdminIps(list);
+  return { allowed: true, count: list.length, max: policy.adminMaxIps };
+};
+
+const removeAdminIp = async (ip) => {
+  const cleanIp = String(ip || "").trim();
+  if (!cleanIp) {
+    await saveAdminIps([]);
+    return [];
+  }
+  const list = await listAdminIps();
+  const next = list.filter((item) => item.ip !== cleanIp);
+  return saveAdminIps(next);
 };
 
 const updatePolicies = async (payload = {}) => {
@@ -351,6 +431,7 @@ const getOverview = async () => {
 };
 
 module.exports = {
+  checkAndTrackAdminIp,
   clearAuthFailures,
   ensureBaselineFindings,
   getActivity,
@@ -358,12 +439,14 @@ module.exports = {
   getPolicyConfig,
   getPolicyMap,
   getSecretValue,
+  listAdminIps,
   listBlockedStates,
   listFindings,
   listSecrets,
   recordEvent,
   registerAuthFailure,
   registerRequest,
+  removeAdminIp,
   unblockState,
   updateFinding,
   updatePolicies,

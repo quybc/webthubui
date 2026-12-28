@@ -200,24 +200,44 @@ const listStaff = async ({ page = 1, limit = 20, search = "" } = {}) => {
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
   const where = {};
   if (search) {
+    const trimmed = String(search).trim();
     where[Op.or] = [
-      { email: { [Op.like]: `%${search}%` } },
-      { "$Profile.full_name$": { [Op.like]: `%${search}%` } },
-      { "$Profile.phone$": { [Op.like]: `%${search}%` } },
+      { email: { [Op.iLike]: `%${trimmed}%` } },
+      { "$Profile.full_name$": { [Op.iLike]: `%${trimmed}%` } },
+      { "$Profile.phone$": { [Op.iLike]: `%${trimmed}%` } },
     ];
   }
 
-  return User.findAndCountAll({
+  const baseInclude = [
+    { model: Role, where: { name: { [Op.in]: ["ADMIN", "STAFF"] } }, required: true },
+    { model: Profile, required: false },
+  ];
+
+  // Tách bước lấy ID (chỉ JOIN 1:1 Role & Profile) để LIMIT không bị nhân dòng bởi Permissions (1:N)
+  const { count, rows: idRows } = await User.findAndCountAll({
     where,
-    include: [
-      { model: Role, where: { name: { [Op.in]: ["ADMIN", "STAFF"] } }, required: true },
-      permissionInclude,
-      { model: Profile },
-    ],
+    include: baseInclude,
+    attributes: ["id"],
+    distinct: true,
     offset: (safePage - 1) * safeLimit,
     limit: safeLimit,
     order: [["id", "DESC"]],
-  }).then((result) => ({ ...result, page: safePage, limit: safeLimit }));
+  });
+
+  const ids = idRows.map((row) => row.id);
+  const rows = ids.length
+    ? await User.findAll({
+        where: { id: { [Op.in]: ids } },
+        include: [
+          { model: Role, required: true },
+          permissionInclude,
+          { model: Profile },
+        ],
+        order: [["id", "DESC"]],
+      })
+    : [];
+
+  return { count, rows, page: safePage, limit: safeLimit };
 };
 
 const deleteById = async (id) => {

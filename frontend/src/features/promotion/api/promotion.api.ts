@@ -4,7 +4,7 @@ import type {
   Promotion, 
   ValidateDiscountResponse, 
   PromotionKPIStats, 
-  PromotionAnalyticsItem 
+  PromotionAnalyticsReport 
 } from "../types/promotion.types";
 
 const unwrap = <T,>(payload: ApiResponse<T>) => {
@@ -59,7 +59,9 @@ export const getPromotionKPIs = async (): Promise<PromotionKPIStats> => {
   return unwrap(res.data);
 };
 
-export const getPromotionAnalyticsReport = async (): Promise<PromotionAnalyticsItem[]> => {
-  const res = await api.get<ApiResponse<PromotionAnalyticsItem[]>>("/api/admin/discounts/analytics");
+export const getPromotionAnalyticsReport = async (days: string | number = "all"): Promise<PromotionAnalyticsReport> => {
+  const res = await api.get<ApiResponse<PromotionAnalyticsReport>>("/api/admin/discounts/analytics", {
+    params: { days },
+  });
   return unwrap(res.data);
 };

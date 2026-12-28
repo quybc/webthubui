@@ -50,7 +50,7 @@ import {
   Loader2,
 } from "lucide-react";
 
-const LIMIT = 10;
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 const MAX_PRODUCT_IMAGES = 5;
 
 const formatMoney = (value: number) => {
@@ -153,6 +153,7 @@ export default function ProductManagementPanel() {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "active" | "outOfStock" | "lowStock" | "flashSale" | "hidden">("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [detailProductId, setDetailProductId] = useState<number | null>(null);
 
   // Advanced filters state
@@ -203,13 +204,13 @@ export default function ProductManagementPanel() {
 
     return {
       page,
-      limit: LIMIT,
+      limit: pageSize,
       search,
       is_active,
       is_flash_sale,
       category_ids,
     };
-  }, [page, search, activeTab, selectedCategoryIds]);
+  }, [page, pageSize, search, activeTab, selectedCategoryIds]);
 
   // Main Products Query
   const productsQuery = useQuery({
@@ -820,9 +821,9 @@ export default function ProductManagementPanel() {
       </article>
 
       {/* 2. ERP PRODUCT WORKSPACE */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-4">
-        {/* LEFT PRODUCT PANEL */}
-        <article className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm xl:col-span-3">
+      <div className="space-y-4">
+        {/* FULL-WIDTH PRODUCT PANEL */}
+        <article className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
           
           {/* HEADER ROW WITH ACTION AND SEARCH */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1199,13 +1200,35 @@ export default function ProductManagementPanel() {
           </div>
 
           {/* CRM PAGINATION */}
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-            <span className="text-sm font-medium text-slate-500">
-              Hiển thị từ {((page - 1) * LIMIT) + 1} đến{" "}
-              {Math.min(page * LIMIT, pagination?.total || 0)} trong tổng số{" "}
-              <strong>{pagination?.total || 0}</strong> sản phẩm
-            </span>
-            <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm font-medium text-slate-500">
+                Hiển thị từ {(pagination?.total || 0) === 0 ? 0 : ((page - 1) * pageSize) + 1} đến{" "}
+                {Math.min(page * pageSize, pagination?.total || 0)} trong tổng số{" "}
+                <strong>{pagination?.total || 0}</strong> sản phẩm
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                <span>Mỗi trang:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-[#12372d]"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="mr-1 text-xs font-semibold text-slate-500">
+                Trang {pagination?.page || 1} / {pagination?.totalPages || 1}
+              </span>
               <button
                 type="button"
                 disabled={!pagination || pagination.page <= 1}
@@ -1228,13 +1251,20 @@ export default function ProductManagementPanel() {
           </div>
         </article>
 
-        {/* RIGHT DRAWER: PRODUCT DETAIL PANEL */}
-        <aside className="xl:col-span-1">
-          {selectedProduct ? (
-            <div className="sticky top-4 space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+        {/* PRODUCT DETAIL MODAL / SLIDE-OVER (ONLY OPEN WHEN CLICKING A PRODUCT) */}
+        {selectedProduct ? (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <button
+              type="button"
+              aria-label="Đóng chi tiết sản phẩm"
+              onClick={() => setDetailProductId(null)}
+              className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+            />
+            <aside className="relative z-10 flex h-full w-full max-w-sm flex-col overflow-y-auto bg-white p-5 shadow-2xl">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <span className="text-sm font-bold text-slate-800 uppercase tracking-wider">Chi Tiết Sản Phẩm</span>
                 <button
+                  type="button"
                   onClick={() => setDetailProductId(null)}
                   className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
@@ -1325,7 +1355,11 @@ export default function ProductManagementPanel() {
                 {/* QUICK ACTIONS */}
                 <div className="pt-2 border-t border-slate-100 flex gap-2">
                   <button
-                    onClick={() => openEditForm(selectedProduct)}
+                    onClick={() => {
+                      const current = selectedProduct;
+                      setDetailProductId(null);
+                      openEditForm(current);
+                    }}
                     className="flex-1 rounded-xl bg-slate-900 text-white font-bold text-xs py-2.5 text-center shadow hover:bg-slate-800"
                   >
                     Chỉnh sửa sản phẩm
@@ -1345,14 +1379,9 @@ export default function ProductManagementPanel() {
                   </button>
                 </div>
               </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center text-sm text-slate-400 shadow-sm space-y-2">
-              <Package className="h-8 w-8 text-slate-300 mx-auto" />
-              <p>Chọn một sản phẩm để xem chi tiết.</p>
-            </div>
-          )}
-        </aside>
+            </aside>
+          </div>
+        ) : null}
       </div>
 
       {/* 3. SLIDE-OVER DRAWER FORM FOR CREATE/EDIT */}

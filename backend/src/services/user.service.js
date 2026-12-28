@@ -443,6 +443,14 @@ const updateStaff = async (id, payload) => {
     updatePayload.email = nextEmail;
   }
 
+  if (payload?.phone !== undefined) {
+    const nextPhone = String(payload.phone || "").trim();
+    if (!nextPhone) throw new AppError("Số điện thoại không được để trống", 400);
+    const existingPhone = await userRepository.findByPhoneVariants(buildPhoneVariants(nextPhone));
+    if (existingPhone && existingPhone.id !== Number(id)) throw new AppError("Số điện thoại đã được đăng ký", 409);
+    updatePayload.phone = nextPhone;
+  }
+
   if (payload?.password) {
     updatePayload.password_hash = await bcrypt.hash(payload.password, 10);
   }

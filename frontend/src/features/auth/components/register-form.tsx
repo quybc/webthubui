@@ -78,6 +78,10 @@ export default function RegisterForm() {
       return loginWithPassword({ phone: pendingValues.phone.trim(), password: pendingValues.password });
     },
     onSuccess: (data) => {
+      if (!data.token || !data.user) {
+        router.replace("/login");
+        return;
+      }
       setAuthSession(
         data.token,
         data.user.role,

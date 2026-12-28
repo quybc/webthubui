@@ -123,6 +123,7 @@ export default function StaffManagementPanel() {
   const [showPassword, setShowPassword] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [pwdTarget, setPwdTarget] = useState<AdminStaff | null>(null);
+  const [accountForm, setAccountForm] = useState({ full_name: "", phone: "", email: "" });
   const [newPassword, setNewPassword] = useState("");
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [pwdError, setPwdError] = useState("");
@@ -191,19 +192,26 @@ export default function StaffManagementPanel() {
 
   const resetPwdMutation = useMutation({
     mutationFn: () => {
-      if (!pwdTarget) throw new Error("Chưa chọn nhân viên");
-      return updateAdminStaff(pwdTarget.id, { password: newPassword.trim() });
+      if (!pwdTarget) throw new Error("Chưa chọn tài khoản");
+      const payload: { full_name: string; phone: string; email: string; password?: string } = {
+        full_name: accountForm.full_name.trim(),
+        phone: accountForm.phone.trim(),
+        email: accountForm.email.trim(),
+      };
+      if (newPassword.trim()) payload.password = newPassword.trim();
+      return updateAdminStaff(pwdTarget.id, payload);
     },
-    onSuccess: () => {
-      const name = pwdTarget?.full_name || "nhân viên";
+    onSuccess: async () => {
+      const name = accountForm.full_name.trim() || pwdTarget?.full_name || "tài khoản";
       setPwdTarget(null);
       setNewPassword("");
       setPwdError("");
-      setToastMsg(`Đã đổi mật khẩu cho ${name}.`);
+      await qc.invalidateQueries({ queryKey: ["admin-staff"] });
+      setToastMsg(`Đã cập nhật thông tin đăng nhập cho ${name}.`);
       setTimeout(() => setToastMsg(""), 4000);
     },
     onError: (err: unknown) => {
-      setPwdError(err instanceof Error ? err.message : "Không thể đổi mật khẩu.");
+      setPwdError(err instanceof Error ? err.message : "Không thể cập nhật tài khoản.");
     },
   });
 
@@ -391,6 +399,11 @@ export default function StaffManagementPanel() {
                         type="button"
                         onClick={() => {
                           setPwdTarget(staff);
+                          setAccountForm({
+                            full_name: staff.full_name || "",
+                            phone: staff.phone || "",
+                            email: staff.email || "",
+                          });
                           setNewPassword("");
                           setShowNewPwd(false);
                           setPwdError("");
@@ -398,7 +411,7 @@ export default function StaffManagementPanel() {
                         className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         <KeyRound size={13} />
-                        Đổi MK
+                        Sửa TK
                       </button>
                       <button
                         type="button"
@@ -709,12 +722,12 @@ export default function StaffManagementPanel() {
 
       {pwdTarget ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-[#1e2f2a]">Đổi mật khẩu nhân viên</h3>
+                <h3 className="text-base font-bold text-[#1e2f2a]">Cập nhật thông tin đăng nhập</h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {pwdTarget.full_name} ({pwdTarget.phone || pwdTarget.email})
+                  Sửa tên, số điện thoại (nhận OTP Zalo), email hoặc mật khẩu cho <strong>{pwdTarget.full_name}</strong>.
                 </p>
               </div>
               <button
@@ -727,29 +740,76 @@ export default function StaffManagementPanel() {
               </button>
             </div>
 
-            <div className="mt-4 space-y-2">
-              <label className="block text-xs font-semibold text-slate-600">Mật khẩu mới (tối thiểu 6 ký tự)</label>
-              <div className="relative">
+            <div className="mt-4 space-y-3">
+              <label className="block space-y-1 text-xs font-semibold text-slate-600">
+                <span>Họ và tên <span className="text-rose-500">*</span></span>
                 <input
-                  type={showNewPwd ? "text" : "password"}
-                  autoComplete="new-password"
-                  value={newPassword}
+                  type="text"
+                  value={accountForm.full_name}
                   onChange={(e) => {
-                    setNewPassword(e.target.value);
+                    setAccountForm((prev) => ({ ...prev, full_name: e.target.value }));
                     setPwdError("");
                   }}
-                  placeholder="Nhập mật khẩu mới..."
-                  className="w-full rounded-xl border border-slate-200 py-2 pl-3 pr-9 text-sm outline-none focus:border-[#1f6a52]"
+                  placeholder="Nhập họ tên..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-[#1f6a52]"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowNewPwd((v) => !v)}
-                  aria-label={showNewPwd ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                >
-                  {showNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
+              </label>
+
+              <label className="block space-y-1 text-xs font-semibold text-slate-600">
+                <span>Số điện thoại đăng nhập / Zalo OTP <span className="text-rose-500">*</span></span>
+                <input
+                  type="tel"
+                  value={accountForm.phone}
+                  onChange={(e) => {
+                    setAccountForm((prev) => ({ ...prev, phone: e.target.value.replace(/\s+/g, "") }));
+                    setPwdError("");
+                  }}
+                  placeholder="09xxxxxxxx"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-[#1f6a52]"
+                />
+              </label>
+
+              <label className="block space-y-1 text-xs font-semibold text-slate-600">
+                <span>Email <span className="text-rose-500">*</span></span>
+                <input
+                  type="email"
+                  value={accountForm.email}
+                  onChange={(e) => {
+                    setAccountForm((prev) => ({ ...prev, email: e.target.value }));
+                    setPwdError("");
+                  }}
+                  placeholder="email@domain.com"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-[#1f6a52]"
+                />
+              </label>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Mật khẩu mới <span className="font-normal text-slate-400">(để trống nếu giữ nguyên)</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPwd ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      setPwdError("");
+                    }}
+                    placeholder="Tối thiểu 6 ký tự nếu đổi mật khẩu..."
+                    className="w-full rounded-xl border border-slate-200 py-2 pl-3 pr-9 text-sm outline-none focus:border-[#1f6a52]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPwd((v) => !v)}
+                    aria-label={showNewPwd ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    {showNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </div>
+
               {pwdError ? <p className="text-xs font-semibold text-rose-600">{pwdError}</p> : null}
             </div>
 
@@ -765,8 +825,12 @@ export default function StaffManagementPanel() {
                 type="button"
                 disabled={resetPwdMutation.isPending}
                 onClick={() => {
-                  if (newPassword.trim().length < 6) {
-                    setPwdError("Mật khẩu phải có tối thiểu 6 ký tự.");
+                  if (!accountForm.full_name.trim() || !accountForm.phone.trim() || !accountForm.email.trim()) {
+                    setPwdError("Vui lòng nhập đủ họ tên, số điện thoại và email.");
+                    return;
+                  }
+                  if (newPassword.trim() && newPassword.trim().length < 6) {
+                    setPwdError("Mật khẩu mới phải có tối thiểu 6 ký tự.");
                     return;
                   }
                   setPwdError("");
@@ -774,7 +838,7 @@ export default function StaffManagementPanel() {
                 }}
                 className="rounded-xl bg-[#1f6a52] px-4 py-2 text-xs font-bold text-white hover:bg-[#18523f] disabled:opacity-50"
               >
-                {resetPwdMutation.isPending ? "Đang lưu..." : "Cập nhật mật khẩu"}
+                {resetPwdMutation.isPending ? "Đang lưu..." : "Lưu thay đổi"}
               </button>
             </div>
           </div>

@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const env = require("../config/env");
 const userRepository = require("../repositories/user.repository");
 const AppError = require("../utils/appError");
+const { getClientIp } = require("../utils/request");
 
 const parseBearerToken = (req) => {
   const header = req.headers.authorization;
@@ -29,6 +30,26 @@ const authenticate = async (req, res, next) => {
       wholesaleApproved: Boolean(user.wholesale_approved),
     };
 
+    const isAdminRoute = String(req.originalUrl || "").startsWith("/api/admin");
+    const isInternal = req.user.isSuperAdmin || req.user.role === "ADMIN" || req.user.role === "STAFF";
+    if (isAdminRoute && isInternal) {
+      const securityService = require("../services/security.service");
+      const ipCheck = await securityService.checkAndTrackAdminIp({
+        ip: getClientIp(req),
+        userId: req.user.id,
+        identifier: req.user.email || String(req.user.id),
+      });
+      if (!ipCheck.allowed) {
+        return next(
+          new AppError(
+            `Đã vượt quá giới hạn truy cập quản trị (${ipCheck.max} IP). Vui lòng liên hệ quản trị viên để gỡ bớt IP cũ.`,
+            403,
+            { code: "ADMIN_IP_LIMIT_EXCEEDED" }
+          )
+        );
+      }
+    }
+
     return next();
   } catch (err) {
     return next(new AppError("Unauthorized", 401));
@@ -52,6 +73,26 @@ const optionalAuthenticate = async (req, res, next) => {
       isSuperAdmin: Boolean(user.is_super_admin) || user.Role?.name === "ADMIN",
       wholesaleApproved: Boolean(user.wholesale_approved),
     };
+
+    const isAdminRoute = String(req.originalUrl || "").startsWith("/api/admin");
+    const isInternal = req.user.isSuperAdmin || req.user.role === "ADMIN" || req.user.role === "STAFF";
+    if (isAdminRoute && isInternal) {
+      const securityService = require("../services/security.service");
+      const ipCheck = await securityService.checkAndTrackAdminIp({
+        ip: getClientIp(req),
+        userId: req.user.id,
+        identifier: req.user.email || String(req.user.id),
+      });
+      if (!ipCheck.allowed) {
+        return next(
+          new AppError(
+            `Đã vượt quá giới hạn truy cập quản trị (${ipCheck.max} IP). Vui lòng liên hệ quản trị viên để gỡ bớt IP cũ.`,
+            403,
+            { code: "ADMIN_IP_LIMIT_EXCEEDED" }
+          )
+        );
+      }
+    }
 
     return next();
   } catch (err) {

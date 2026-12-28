@@ -242,8 +242,8 @@ const getPromotionKPIs = async () => {
   return await discountRepository.getPromotionKPIs();
 };
 
-const getPromotionAnalyticsReport = async () => {
-  return await discountRepository.getPromotionAnalyticsReport();
+const getPromotionAnalyticsReport = async (query = {}) => {
+  return await discountRepository.getPromotionAnalyticsReport(query);
 };
 
 module.exports = {
