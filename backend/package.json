@@ -10,20 +10,41 @@
   },
   "dependencies": {
     "@google/genai": "^1.46.0",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
     "express": "^4.19.2",
-    "image-size": "^1.1.1",
+    "image-size": "^2.4.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.10.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^11.4.1",
     "pdfkit": "^0.15.2",
     "pg": "^8.20.0",
     "pg-hstore": "^2.3.4",
     "sequelize": "^6.37.3",
-    "sharp": "^0.35.2"
+    "sharp": "^0.35.6"
+  },
+  "overrides": {
+    "body-parser": "^1.20.9",
+    "form-data": "^4.0.7",
+    "lodash": "^4.18.1",
+    "minimatch@^3.0.0": {
+      "brace-expansion": "^1.1.22"
+    },
+    "minimatch@^5.0.0": {
+      "brace-expansion": "^2.1.8"
+    },
+    "minimatch@^10.0.0": {
+      "brace-expansion": "^5.1.6"
+    },
+    "moment": "^2.31.0",
+    "path-to-regexp": "0.1.13",
+    "protobufjs": "^7.6.6",
+    "proxy-addr": "^2.0.8",
+    "qs": "^6.17.2",
+    "tmp": "^0.2.7",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "nodemon": "^3.1.4",
