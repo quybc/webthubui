@@ -40,7 +40,12 @@ const list = async ({
   if (apply_for_retail !== undefined) where.apply_for_retail = Boolean(apply_for_retail);
   if (apply_for_wholesale !== undefined) where.apply_for_wholesale = Boolean(apply_for_wholesale);
   
-  if (search) where.name = { [Op.iLike]: `%${search}%` };
+  if (search) {
+    where[Op.or] = [
+      { name: { [Op.iLike]: `%${search}%` } },
+      { sku: { [Op.iLike]: `%${search}%` } },
+    ];
+  }
   // Ưu tiên category_ids (mảng) nếu có, fallback sang category_id (đơn)
   if (Array.isArray(category_ids) && category_ids.length > 0) {
     where.category_id = { [Op.in]: category_ids.map(Number) };

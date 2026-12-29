@@ -2,7 +2,6 @@ import { generateMetadata } from "@/seo/generate-metadata";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import FilterSidebar from "@/components/shared/filter-sidebar";
 import ProductGrid from "@/components/shared/product-grid";
-import Pagination from "@/components/shared/pagination";
 import { listPublicProducts } from "@/features/product/api/product.api";
 import ProductSortBar from "@/components/shared/product-sort-bar";
 
@@ -30,8 +29,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const sort_by = resolvedSearch.sort_by || "popular";
 
   const { items, pagination } = await listPublicProducts({
-    page,
-    limit: 12,
+    page: 1,
+    limit: 100,
     search: search || undefined,
     brand_ids: resolvedSearch.brands ? resolvedSearch.brands.split(",").map(Number) : undefined,
     min_price: resolvedSearch.min_price ? Number(resolvedSearch.min_price) : undefined,
@@ -64,7 +63,6 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
               Hiện chưa có sản phẩm khả dụng trong cơ sở dữ liệu.
             </p>
           )}
-          <Pagination currentPage={pagination.page} totalPages={pagination.totalPages} />
         </div>
       </section>
     </main>

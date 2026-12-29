@@ -104,7 +104,11 @@ interface CategoryNode {
   children: CategoryNode[];
 }
 
-export default function ProductManagementPanel() {
+export default function ProductManagementPanel({
+  searchQuery = "",
+}: {
+  searchQuery?: string;
+} = {}) {
   const qc = useQueryClient();
   const [showQuickBrand, setShowQuickBrand] = useState(false);
   const [aiSeoMode, setAiSeoMode] = useState<"name" | "description" | "both" | null>(null);
@@ -150,11 +154,30 @@ export default function ProductManagementPanel() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filter and pagination states
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(searchQuery);
+  useEffect(() => {
+    setSearch(searchQuery);
+    setPage(1);
+  }, [searchQuery]);
   const [activeTab, setActiveTab] = useState<"all" | "active" | "outOfStock" | "lowStock" | "flashSale" | "hidden">("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailProductId, setDetailProductId] = useState<number | null>(null);
+  const [bulkEditModal, setBulkEditModal] = useState<{
+    mode: "stock" | "price" | "flashSale" | null;
+    stockMode: "add" | "set";
+    value: string;
+    flashSaleEnabled: boolean;
+    isSubmitting: boolean;
+    error: string;
+  }>({
+    mode: null,
+    stockMode: "add",
+    value: "",
+    flashSaleEnabled: true,
+    isSubmitting: false,
+    error: "",
+  });
 
   // Advanced filters state
   const [showFilters, setShowFilters] = useState(false);
@@ -781,6 +804,96 @@ export default function ProductManagementPanel() {
     }
   };
 
+  const openBulkEditModal = (mode: "stock" | "price" | "flashSale") => {
+    setBulkEditModal({
+      mode,
+      stockMode: "add",
+      value: mode === "flashSale" ? "10" : "",
+      flashSaleEnabled: true,
+      isSubmitting: false,
+      error: "",
+    });
+  };
+
+  const executeBulkEdit = async () => {
+    const mode = bulkEditModal.mode;
+    if (!mode || selectedProductIds.size === 0) return;
+
+    const selectedProducts = filteredProducts.filter((p) => selectedProductIds.has(p.id));
+    if (selectedProducts.length === 0) {
+      setBulkEditModal((prev) => ({ ...prev, error: "Không tìm thấy sản phẩm đã chọn trên trang hiện tại." }));
+      return;
+    }
+
+    const numVal = Number(bulkEditModal.value);
+    if (mode === "stock") {
+      if (bulkEditModal.value.trim() === "" || !Number.isFinite(numVal) || !Number.isInteger(numVal)) {
+        setBulkEditModal((prev) => ({ ...prev, error: "Vui lòng nhập số nguyên hợp lệ." }));
+        return;
+      }
+      if (bulkEditModal.stockMode === "set" && numVal < 0) {
+        setBulkEditModal((prev) => ({ ...prev, error: "Tồn kho cố định không được âm." }));
+        return;
+      }
+    } else if (mode === "price") {
+      if (bulkEditModal.value.trim() === "" || !Number.isFinite(numVal) || numVal === 0) {
+        setBulkEditModal((prev) => ({ ...prev, error: "Vui lòng nhập số tiền cần cộng hoặc trừ (khác 0)." }));
+        return;
+      }
+    } else if (mode === "flashSale" && bulkEditModal.flashSaleEnabled) {
+      if (!Number.isFinite(numVal) || numVal < 1 || numVal > 100) {
+        setBulkEditModal((prev) => ({ ...prev, error: "Phần trăm Flash Sale phải từ 1 đến 100." }));
+        return;
+      }
+    }
+
+    setBulkEditModal((prev) => ({ ...prev, isSubmitting: true, error: "" }));
+    try {
+      await Promise.all(
+        selectedProducts.map((product) => {
+          const fd = new FormData();
+          if (mode === "stock") {
+            const currentStock = Number(product.stock || 0);
+            const nextStock =
+              bulkEditModal.stockMode === "add"
+                ? Math.max(0, currentStock + numVal)
+                : Math.max(0, numVal);
+            fd.append("stock", String(nextStock));
+          } else if (mode === "price") {
+            const baseRetail = Number(product.price_retail ?? product.price ?? 0);
+            const baseWholesale = Number(product.price_wholesale ?? baseRetail);
+            fd.append("price_retail", String(Math.max(0, Math.round(baseRetail + numVal))));
+            fd.append("price_wholesale", String(Math.max(0, Math.round(baseWholesale + numVal))));
+          } else if (mode === "flashSale") {
+            if (bulkEditModal.flashSaleEnabled) {
+              fd.append("is_flash_sale", "true");
+              fd.append("flash_sale_percent", String(Math.round(numVal)));
+              fd.append("apply_for_retail", "true");
+              fd.append("apply_for_wholesale", "true");
+            } else {
+              fd.append("is_flash_sale", "false");
+            }
+          }
+          return updateAdminProduct(product.id, fd);
+        })
+      );
+
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["admin-products-crm"] }),
+        qc.invalidateQueries({ queryKey: ["admin-product-stats"] }),
+        qc.invalidateQueries({ queryKey: ["admin-global-search-products"] }),
+      ]);
+      setSelectedProductIds(new Set());
+      setBulkEditModal((prev) => ({ ...prev, mode: null, isSubmitting: false }));
+    } catch (err: any) {
+      setBulkEditModal((prev) => ({
+        ...prev,
+        isSubmitting: false,
+        error: err?.response?.data?.message || err?.message || "Lỗi khi cập nhật hàng loạt.",
+      }));
+    }
+  };
+
   const getProductImageSrc = (src: string | null) => {
     if (!src) return "/placeholder-product.png";
     if (src.startsWith("blob:") || src.startsWith("http")) return src;
@@ -1001,12 +1114,37 @@ export default function ProductManagementPanel() {
 
           {/* BULK ACTION BAR */}
           {selectedProductIds.size > 0 && (
-            <div className="flex items-center justify-between rounded-xl bg-slate-900 px-4 py-3 text-white shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-900 px-4 py-3 text-white shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200">
               <span className="text-sm font-medium">
                 Đã chọn <strong className="text-emerald-400">{selectedProductIds.size}</strong> sản phẩm
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
+                  type="button"
+                  onClick={() => openBulkEditModal("stock")}
+                  className="flex items-center gap-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <Package className="h-3.5 w-3.5" />
+                  Chỉnh tồn kho
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBulkEditModal("price")}
+                  className="flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <DollarSign className="h-3.5 w-3.5" />
+                  Cộng/trừ giá
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBulkEditModal("flashSale")}
+                  className="flex items-center gap-1.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  Flash Sale %
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleBulkAction("show")}
                   className="flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-semibold"
                 >
@@ -1014,6 +1152,7 @@ export default function ProductManagementPanel() {
                   Mở bán hàng loạt
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleBulkAction("hide")}
                   className="flex items-center gap-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 px-3 py-1.5 text-xs font-semibold"
                 >
@@ -1021,6 +1160,7 @@ export default function ProductManagementPanel() {
                   Ẩn hàng loạt
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleBulkAction("delete")}
                   className="flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-semibold"
                 >
@@ -1028,8 +1168,9 @@ export default function ProductManagementPanel() {
                   Xóa hàng loạt
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedProductIds(new Set())}
-                  className="ml-2 rounded-full p-1 text-slate-400 hover:text-white"
+                  className="ml-1 rounded-full p-1 text-slate-400 hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1904,6 +2045,180 @@ export default function ProductManagementPanel() {
                 className="rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2.5 text-xs font-bold text-white transition-colors shadow-sm"
               >
                 Xác nhận xóa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BULK EDIT MODAL (STOCK / PRICE / FLASH SALE) */}
+      {bulkEditModal.mode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-slate-900">
+                {bulkEditModal.mode === "stock"
+                  ? `Chỉnh tồn kho (${selectedProductIds.size} sản phẩm)`
+                  : bulkEditModal.mode === "price"
+                    ? `Cộng / trừ giá bán (${selectedProductIds.size} sản phẩm)`
+                    : `Cài đặt Flash Sale (${selectedProductIds.size} sản phẩm)`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBulkEditModal((prev) => ({ ...prev, mode: null }))}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {bulkEditModal.mode === "stock" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkEditModal((prev) => ({ ...prev, stockMode: "add", error: "" }))}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      bulkEditModal.stockMode === "add"
+                        ? "border-[#12372d] bg-[#e9f4f0] text-[#12372d]"
+                        : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Cộng / trừ thêm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkEditModal((prev) => ({ ...prev, stockMode: "set", error: "" }))}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      bulkEditModal.stockMode === "set"
+                        ? "border-[#12372d] bg-[#e9f4f0] text-[#12372d]"
+                        : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Đặt số lượng cố định
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {bulkEditModal.stockMode === "add"
+                      ? "Số lượng cộng thêm (nhập số âm để trừ, VD: 10 hoặc -5)"
+                      : "Số lượng tồn kho mới (VD: 50)"}
+                  </label>
+                  <input
+                    type="number"
+                    value={bulkEditModal.value}
+                    onChange={(e) => setBulkEditModal((prev) => ({ ...prev, value: e.target.value, error: "" }))}
+                    placeholder={bulkEditModal.stockMode === "add" ? "VD: 20" : "VD: 50"}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-[#12372d]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {bulkEditModal.mode === "price" && (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Số tiền cộng thêm vào mỗi sản phẩm (nhập số âm để giảm, VD: 10000 hoặc -5000)
+                </label>
+                <input
+                  type="number"
+                  value={bulkEditModal.value}
+                  onChange={(e) => setBulkEditModal((prev) => ({ ...prev, value: e.target.value, error: "" }))}
+                  placeholder="VD: 10000"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-[#12372d]"
+                />
+                {bulkEditModal.value.trim() !== "" && Number.isFinite(Number(bulkEditModal.value)) && (
+                  <p className="text-xs font-semibold text-emerald-700">
+                    {Number(bulkEditModal.value) >= 0 ? "Cộng thêm: +" : "Giảm bớt: "}
+                    {Number(bulkEditModal.value).toLocaleString("vi-VN")}đ / sản phẩm
+                  </p>
+                )}
+              </div>
+            )}
+
+            {bulkEditModal.mode === "flashSale" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkEditModal((prev) => ({ ...prev, flashSaleEnabled: true, error: "" }))}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      bulkEditModal.flashSaleEnabled
+                        ? "border-fuchsia-600 bg-fuchsia-50 text-fuchsia-700"
+                        : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Bật Flash Sale (%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkEditModal((prev) => ({ ...prev, flashSaleEnabled: false, error: "" }))}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      !bulkEditModal.flashSaleEnabled
+                        ? "border-slate-800 bg-slate-100 text-slate-800"
+                        : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Tắt Flash Sale
+                  </button>
+                </div>
+                {bulkEditModal.flashSaleEnabled && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Phần trăm giảm giá (1 - 100%)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {[10, 15, 20, 30, 50].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => setBulkEditModal((prev) => ({ ...prev, value: String(pct), error: "" }))}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${
+                            bulkEditModal.value === String(pct)
+                              ? "border-fuchsia-600 bg-fuchsia-600 text-white"
+                              : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          -{pct}%
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={bulkEditModal.value}
+                      onChange={(e) => setBulkEditModal((prev) => ({ ...prev, value: e.target.value, error: "" }))}
+                      placeholder="Nhập % giảm (VD: 15)"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium outline-none focus:border-fuchsia-600"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {bulkEditModal.error && (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                {bulkEditModal.error}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={bulkEditModal.isSubmitting}
+                onClick={() => setBulkEditModal((prev) => ({ ...prev, mode: null }))}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={bulkEditModal.isSubmitting}
+                onClick={executeBulkEdit}
+                className="rounded-xl bg-[#12372d] hover:bg-[#0d2921] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {bulkEditModal.isSubmitting ? "Đang cập nhật..." : "Áp dụng hàng loạt"}
               </button>
             </div>
           </div>

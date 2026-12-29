@@ -2,7 +2,6 @@ import { generateMetadata } from "@/seo/generate-metadata";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import FilterSidebar from "@/components/shared/filter-sidebar";
 import ProductGrid from "@/components/shared/product-grid";
-import Pagination from "@/components/shared/pagination";
 import type { Category } from "@/features/category/types/category.types";
 import { getCategoryBySlug } from "@/features/category/api/category.api";
 import { listPublicProducts } from "@/features/product/api/product.api";
@@ -46,8 +45,8 @@ export default async function CategoryPage({
 
   // Lấy sản phẩm lọc theo tất cả category ids liên quan
   const { items: products, pagination } = await listPublicProducts({
-    page,
-    limit: 12,
+    page: 1,
+    limit: 100,
     category_ids: categoryIds,
     brand_ids: resolvedSearch?.brands ? resolvedSearch.brands.split(",").map(Number) : undefined,
     min_price: resolvedSearch?.min_price ? Number(resolvedSearch.min_price) : undefined,
@@ -83,7 +82,6 @@ export default async function CategoryPage({
                 Tìm thấy <span className="font-semibold text-foreground">{pagination.total}</span> sản phẩm
               </p>
               <ProductGrid products={products} />
-              <Pagination currentPage={pagination.page} totalPages={pagination.totalPages} />
             </>
           ) : (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-white py-16 text-center">

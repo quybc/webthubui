@@ -336,6 +336,19 @@ export default function AdminDashboard() {
     enabled: canViewCustomers && searchTerm.length > 0,
     staleTime: 30_000,
   });
+  const searchProductsQuery = useQuery({
+    queryKey: ["admin-global-search-products", searchTerm],
+    queryFn: () =>
+      listAdminProducts({
+        page: 1,
+        limit: 5,
+        search: searchTerm,
+        is_active: "all",
+        is_flash_sale: "all",
+      }),
+    enabled: canManageProducts && searchTerm.length > 0,
+    staleTime: 15_000,
+  });
 
   const matchedOrders = useMemo(() => {
     if (!searchTerm || !Array.isArray(searchOrdersQuery.data)) return [];
@@ -371,6 +384,12 @@ export default function AdminDashboard() {
       })
       .slice(0, 5);
   }, [searchUsersQuery.data, searchTerm]);
+
+  const matchedProducts = useMemo(() => {
+    const items = searchProductsQuery.data?.items || [];
+    if (!searchTerm || !Array.isArray(items)) return [];
+    return items.slice(0, 5);
+  }, [searchProductsQuery.data, searchTerm]);
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     sales: true,
@@ -1339,9 +1358,9 @@ export default function AdminDashboard() {
 
               {searchFocused && searchTerm.length > 0 && (
                 <div className="absolute left-0 right-0 top-11 z-50 max-h-96 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-                  {matchedOrders.length === 0 && matchedUsers.length === 0 ? (
+                  {matchedOrders.length === 0 && matchedUsers.length === 0 && matchedProducts.length === 0 ? (
                     <p className="px-4 py-4 text-center text-xs text-slate-500">
-                      Không tìm thấy đơn hàng hoặc khách hàng khớp &quot;{globalSearch.trim()}&quot;.
+                      Không tìm thấy đơn hàng, khách hàng hoặc sản phẩm khớp &quot;{globalSearch.trim()}&quot;.
                     </p>
                   ) : (
                     <>
@@ -1414,6 +1433,36 @@ export default function AdminDashboard() {
                               </button>
                             );
                           })}
+                        </div>
+                      )}
+
+                      {matchedProducts.length > 0 && (
+                        <div>
+                          <p className="border-b border-t border-slate-100 bg-slate-50 px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Sản phẩm ({matchedProducts.length})
+                          </p>
+                          {matchedProducts.map((p: any) => (
+                            <button
+                              key={`p-${p.id}`}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setGlobalSearch(p.sku || p.name || "");
+                                setActiveMenu("products");
+                                setSearchFocused(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs hover:bg-emerald-50/70"
+                            >
+                              <div className="min-w-0 truncate">
+                                <span className="font-bold text-[#1f6a52]">{p.sku || `#${p.id}`}</span>
+                                <span className="mx-1.5 text-slate-300">•</span>
+                                <span className="font-medium text-slate-800">{p.name}</span>
+                              </div>
+                              <span className="shrink-0 font-bold text-slate-700">
+                                {Number(p.price_retail ?? p.price ?? 0).toLocaleString("vi-VN")}đ
+                              </span>
+                            </button>
+                          ))}
                         </div>
                       )}
                     </>
@@ -1935,7 +1984,7 @@ export default function AdminDashboard() {
           ) : null}
 
           {activeMenu === "products" && canManageProducts ? (
-            <ProductManagementPanel />
+            <ProductManagementPanel searchQuery={globalSearch} />
           ) : null}
 
 

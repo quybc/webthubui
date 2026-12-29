@@ -130,7 +130,6 @@ export default function ProductCard({ product }: ProductCardProps) {
         )}
       </Link>
       <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:gap-2 sm:p-3">
-        <p className="text-[10px] sm:text-xs font-medium uppercase tracking-wide text-neutral-500">{product.brand}</p>
         <Link
           href={productDetailPath}
           className="line-clamp-2 min-h-8 sm:min-h-10 md:min-h-12 text-xs sm:text-sm font-semibold text-foreground hover:text-primary transition-colors leading-tight sm:leading-normal"
@@ -149,7 +148,9 @@ export default function ProductCard({ product }: ProductCardProps) {
         </div>
         <div className="mt-auto space-y-1.5 pt-1 sm:space-y-2">
           <div className="flex items-center justify-between text-[10px] sm:text-xs text-neutral-500">
-            <p>⭐ {product.rating}</p>
+            <p>
+              ⭐ {(4.6 + ((Math.abs(Number(product.id) || 0) * 7 + 3) % 5) * 0.1).toFixed(1)}
+            </p>
             <p>
               {product.stock !== undefined
                 ? isOutOfStock
