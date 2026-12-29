@@ -28,22 +28,10 @@ export const metadata = generateMetadata({
 
 const heroBanners = [
   {
-    title: "Mỹ phẩm chính hãng",
-    subtitle: "Săn deal mỗi ngày - Freeship toàn quốc",
-    image: "/file.svg",
-    cta: "Mua ngay",
-  },
-  {
-    title: "Chăm sóc tóc chuẩn salon",
-    subtitle: "Giảm thêm 10% cho combo chăm sóc tóc",
-    image: "/globe.svg",
-    cta: "Khám phá",
-  },
-  {
-    title: "Deal gia dụng nhà bếp",
-    subtitle: "Ưu đãi đến 40% cho sản phẩm bán chạy",
-    image: "/window.svg",
-    cta: "Xem deal",
+    title: "Sale lớn Tết - Mỹ phẩm & Gia dụng chính hãng",
+    subtitle: "Giảm đến 50% - Săn deal ngay",
+    image: "/banner-tet-thubui.png",
+    cta: "Săn deal ngay",
   },
 ];
 const quickSearch = [
@@ -214,7 +202,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="container-shop py-2">
+      <section id="flash-sale" className="container-shop py-2 scroll-mt-24">
         <div className="space-y-4 rounded-2xl bg-primary p-5 text-white shadow-sm">
           <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
             <div>

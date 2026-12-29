@@ -31,11 +31,11 @@ export default function HomeBrands() {
     return `${apiBaseUrl}${src.startsWith("/") ? "" : "/"}${src}`;
   };
 
-  if (loading) return <div className="animate-pulse h-24 bg-zinc-100 rounded-xl" />;
+  if (loading) return <div className="hidden md:block animate-pulse h-24 bg-zinc-100 rounded-xl" />;
   if (brands.length === 0) return null;
 
   return (
-    <section className="container-shop py-6">
+    <section className="hidden md:block container-shop py-6">
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
         <h2 className="section-title mb-4 text-lg font-bold text-foreground">Thương hiệu nổi bật</h2>
         

@@ -1,7 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicSystemSettings } from "@/features/admin/api/admin.api";
+
+const resolvePolicyHref = (label: string): string | null => {
+  const normalized = label.toLowerCase();
+  if (normalized.includes("đổi trả") || normalized.includes("bảo hành")) return "/chinh-sach-doi-tra";
+  if (normalized.includes("bảo mật")) return "/chinh-sach-bao-mat";
+  if (normalized.includes("hướng dẫn")) return "/huong-dan-mua-hang";
+  return null;
+};
 
 export default function Footer() {
   const { data: settings } = useQuery({
@@ -17,8 +26,11 @@ export default function Footer() {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const colbTitle = settings?.FOOTER_COLB_TITLE || "Chính sách";
-  const colbItems = (settings?.FOOTER_COLB_CONTENT || "Chính sách đổi trả\nChính sách vận chuyển\nChính sách bảo mật")
+  const colbTitle = settings?.FOOTER_COLB_TITLE || "Chính sách & Hướng dẫn";
+  const colbItems = (
+    settings?.FOOTER_COLB_CONTENT ||
+    "Chính sách đổi trả\nChính sách bảo mật\nHướng dẫn mua hàng"
+  )
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -36,7 +48,32 @@ export default function Footer() {
   const copyrightText = copyrightTemplate.replace("{year}", String(new Date().getFullYear()));
 
   return (
-    <footer className="mt-12 hidden border-t border-border bg-accent lg:block">
+    <>
+      <div className="mt-8 border-t border-border bg-accent px-4 py-5 pb-24 lg:hidden">
+        <p className="mb-2.5 text-xs font-bold uppercase tracking-wide text-primary">{colbTitle}</p>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/huong-dan-mua-hang"
+            className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700"
+          >
+            Hướng dẫn mua hàng
+          </Link>
+          <Link
+            href="/chinh-sach-doi-tra"
+            className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700"
+          >
+            Chính sách đổi trả
+          </Link>
+          <Link
+            href="/chinh-sach-bao-mat"
+            className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700"
+          >
+            Chính sách bảo mật
+          </Link>
+        </div>
+      </div>
+
+      <footer className="mt-12 hidden border-t border-border bg-accent lg:block">
       <div className="container-shop grid gap-8 py-10 md:grid-cols-4">
         {/* Column 1: Shop Info */}
         <div>
@@ -57,9 +94,27 @@ export default function Footer() {
         <div>
           <h4 className="mb-3 text-sm font-semibold">{colbTitle}</h4>
           <ul className="space-y-2 text-sm text-neutral-600">
-            {colbItems.map((item, idx) => (
-              <li key={idx}>{item}</li>
-            ))}
+            {colbItems.map((item, idx) => {
+              const href = resolvePolicyHref(item);
+              return (
+                <li key={idx}>
+                  {href ? (
+                    <Link href={href} className="hover:text-primary transition duration-150">
+                      {item}
+                    </Link>
+                  ) : (
+                    item
+                  )}
+                </li>
+              );
+            })}
+            {!colbItems.some((item) => item.toLowerCase().includes("hướng dẫn")) && (
+              <li>
+                <Link href="/huong-dan-mua-hang" className="hover:text-primary transition duration-150">
+                  Hướng dẫn mua hàng
+                </Link>
+              </li>
+            )}
           </ul>
         </div>
 
@@ -143,6 +198,7 @@ export default function Footer() {
         {copyrightText}
       </div>
     </footer>
+    </>
   );
 }
 

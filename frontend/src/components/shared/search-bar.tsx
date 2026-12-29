@@ -79,7 +79,7 @@ export default function SearchBar({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => query.trim().length >= 2 && setIsOpen(true)}
-          className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-400"
+          className="w-full bg-transparent text-base lg:text-sm text-foreground outline-none placeholder:text-neutral-400"
           placeholder={placeholder}
           aria-label="Tìm kiếm sản phẩm"
           suppressHydrationWarning={true}

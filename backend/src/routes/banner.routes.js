@@ -51,7 +51,7 @@ router.post(
   authenticate,
   authorizePermissions(PERMISSIONS.BANNERS_MANAGE),
   upload.array("images", MAX_BANNER_FILES),
-  optimizeImage({ maxWidth: 1920, quality: 80 }),
+  optimizeImage({ maxWidth: 1920, quality: 92 }),
   bannerController.uploadBanners
 );
 router.put("/banners/:id", authenticate, authorizePermissions(PERMISSIONS.BANNERS_MANAGE), bannerController.updateBanner);

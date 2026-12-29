@@ -50,8 +50,21 @@ export default function HeroBannerSlider({
   const resolvedSrc = resolveApiImageUrl(active.image_url);
   const hasRealMedia = Boolean(resolvedSrc) && !isDefaultSvgPlaceholder(active.image_url) && !failedIds[active.id];
 
+  const handleBannerClick = () => {
+    const target = active.cta_link?.trim();
+    if (!target || target === "#flash-sale") {
+      document.getElementById("flash-sale")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (target.startsWith("http")) {
+      window.open(target, "_blank", "noopener,noreferrer");
+      return;
+    }
+    window.location.href = target;
+  };
+
   return (
-    <section className="relative w-full overflow-hidden rounded-2xl bg-[#134e3b] shadow-sm aspect-[16/8.5] sm:aspect-[21/8] md:aspect-[3.2/1]">
+    <section className="relative w-full overflow-hidden rounded-2xl bg-[#134e3b] shadow-sm aspect-[2.5/1]">
       {hasRealMedia ? (
         isVideoUrl(active.image_url) ? (
           <video
@@ -61,20 +74,32 @@ export default function HeroBannerSlider({
             loop
             muted
             playsInline
+            onClick={handleBannerClick}
             onError={() => setFailedIds((prev) => ({ ...prev, [active.id]: true }))}
-            className="absolute inset-0 h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full cursor-pointer object-cover"
           />
         ) : (
-          <Image
-            key={active.id}
-            src={resolvedSrc}
-            alt={active.title || "Banner khuyến mãi"}
-            fill
-            priority
-            sizes="(max-width: 768px) 100vw, 1200px"
-            onError={() => setFailedIds((prev) => ({ ...prev, [active.id]: true }))}
-            className="object-cover"
-          />
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={handleBannerClick}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") handleBannerClick();
+            }}
+            aria-label={active.title || "Xem Flash Sale"}
+            className="absolute inset-0 cursor-pointer"
+          >
+            <Image
+              key={active.id}
+              src={resolvedSrc}
+              alt={active.title || "Banner khuyến mãi"}
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 1200px"
+              onError={() => setFailedIds((prev) => ({ ...prev, [active.id]: true }))}
+              className="object-cover"
+            />
+          </div>
         )
       ) : (
         <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#113d2e] via-[#1b5e47] to-[#2a7c60] px-6 py-5 text-white sm:px-12 md:px-16">

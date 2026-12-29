@@ -40,8 +40,8 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur">
       {showFreeshipBar && (
-        <div className="bg-primary py-2 text-white">
-          <div className="marquee-wrap text-xs font-medium">
+        <div className="bg-primary py-1.5 text-white">
+          <div className="marquee-wrap text-[11px] sm:text-xs font-medium">
             <div className="marquee-track">
               <Link href="/products" className="marquee-item underline-offset-2 hover:underline">
                 {freeshipBarText}
@@ -56,16 +56,20 @@ export default function Header() {
           </div>
         </div>
       )}
-      <div className="container-shop flex items-center gap-3 py-3">
-        <Link href="/" className="shrink-0">
+      <div className="container-shop flex items-center gap-3 py-2 md:py-2.5">
+        <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image 
             src="/logo.png" 
             alt="Shop Thu Bùi Logo" 
             width={240} 
             height={80} 
-            className="h-14 md:h-20 w-auto object-contain"
+            className="h-11 md:h-16 w-auto object-contain"
             priority
           />
+          <div className="flex flex-col leading-tight lg:hidden">
+            <span className="text-sm font-extrabold tracking-tight text-primary">SHOP THU BÙI</span>
+            <span className="text-[11px] font-medium text-neutral-500">Mỹ phẩm &amp; Gia dụng chính hãng</span>
+          </div>
         </Link>
         <div className="hidden flex-1 lg:block">
           <SearchBar />
@@ -91,7 +95,7 @@ export default function Header() {
           </Link>
         </div>
       </div>
-      <div className="container-shop pb-3 lg:hidden">
+      <div className="container-shop pb-2.5 lg:hidden">
         <SearchBar />
       </div>
       <Navbar />
