@@ -47,7 +47,8 @@ export default function HeroBannerSlider({
 
   if (!total) return null;
   const active = visible[current];
-  const resolvedSrc = resolveApiImageUrl(active.image_url);
+  const rawUrl = String(active.image_url || "").trim();
+  const resolvedSrc = rawUrl.startsWith("/uploads") ? resolveApiImageUrl(rawUrl) : rawUrl;
   const hasRealMedia = Boolean(resolvedSrc) && !isDefaultSvgPlaceholder(active.image_url) && !failedIds[active.id];
 
   const handleBannerClick = () => {
