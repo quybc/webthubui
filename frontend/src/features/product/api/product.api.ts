@@ -24,7 +24,7 @@ const resolveProductImageUrl = (value: unknown) => {
   return `${apiBaseUrl}/${normalized}`;
 };
 
-const mapApiProductToProductItem = (item: Record<string, unknown>): ProductItem => {
+export const mapApiProductToProductItem = (item: Record<string, unknown>): ProductItem => {
   const id = Number(item.id || 0);
   const name = String(item.name || "Sản phẩm");
   const slug = toSlug(name);
