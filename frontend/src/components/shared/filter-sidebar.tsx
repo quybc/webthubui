@@ -170,7 +170,7 @@ export default function FilterSidebar() {
   return (
     <>
       {/* Mobile compact filter bar + quick category pills */}
-      <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={() => setMobileOpen(true)}

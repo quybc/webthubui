@@ -334,7 +334,7 @@ export default function ChatWidget() {
         <div
           role="dialog"
           aria-label="Trợ lý ảo Shop Thu Bùi"
-          className="fixed right-4 bottom-36 z-50 flex h-[500px] max-h-[calc(100vh-11rem)] w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl backdrop-blur-sm lg:right-6 lg:bottom-24 lg:w-[380px]"
+          className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white lg:inset-auto lg:right-6 lg:bottom-24 lg:h-[520px] lg:max-h-[calc(100vh-8rem)] lg:w-[380px] lg:rounded-2xl lg:border lg:border-border lg:shadow-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between bg-primary p-4 text-white">
@@ -423,7 +423,7 @@ export default function ChatWidget() {
                 onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
                 placeholder="Nhập câu hỏi của bạn..."
                 disabled={isLoading}
-                className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-400 disabled:opacity-75"
+                className="w-full bg-transparent text-base lg:text-sm text-foreground outline-none placeholder:text-neutral-400 disabled:opacity-75"
               />
               <button
                 type="button"
