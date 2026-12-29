@@ -470,7 +470,7 @@ const updateProduct = async (id, payload) => {
 
 const deleteProduct = async (id) => {
   const deleted = await productRepository.deleteById(id);
-  if (!deleted) throw new AppError("Product not found or already inactive", 404);
+  if (!deleted) throw new AppError("Không tìm thấy sản phẩm", 404);
   return true;
 };
 

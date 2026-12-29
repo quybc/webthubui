@@ -92,6 +92,12 @@ const findById = async (id, { includeInactive = false } = {}) => {
   });
 };
 
+const findBySlug = async (slug, { includeInactive = false } = {}) => {
+  return Category.findOne({
+    where: includeInactive ? { slug } : { slug, is_active: true },
+  });
+};
+
 const create = async (payload) => {
   return Category.create(payload);
 };
@@ -102,8 +108,7 @@ const updateById = async (id, payload) => {
 };
 
 const deleteById = async (id) => {
-  const [updated] = await Category.update({ is_active: false }, { where: { id, is_active: true } });
-  return updated;
+  return Category.destroy({ where: { id } });
 };
 
 const findChildren = async (parentId, { includeInactive = false } = {}) => {
@@ -144,6 +149,7 @@ module.exports = {
   list,
   findAll,
   findById,
+  findBySlug,
   create,
   updateById,
   deleteById,

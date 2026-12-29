@@ -147,8 +147,42 @@ const updateById = async (id, payload) => {
 };
 
 const deleteById = async (id) => {
-  const [updated] = await Product.update({ is_active: false }, { where: { id, is_active: true } });
-  return updated;
+  const { OrderItem, Order, CartItem } = require("../models");
+  const AppError = require("../utils/appError");
+
+  return Product.sequelize.transaction(async (t) => {
+    const existing = await Product.findByPk(id, { transaction: t });
+    if (!existing) return 0;
+
+    const orderItems = await OrderItem.findAll({
+      where: { product_id: id },
+      attributes: ["id", "order_id"],
+      include: [{ model: Order, attributes: ["id", "deleted_at"], required: false }],
+      transaction: t,
+    });
+
+    const activeOrderItems = orderItems.filter((item) => item.Order && !item.Order.deleted_at);
+    if (activeOrderItems.length > 0) {
+      if (!existing.is_active) {
+        throw new AppError(
+          "Sản phẩm này đang nằm trong đơn hàng chưa xóa nên chỉ có thể ẩn, không thể xóa vĩnh viễn",
+          400
+        );
+      }
+      await existing.update({ is_active: false }, { transaction: t });
+      return 1;
+    }
+
+    const deletedOrderItemIds = orderItems.map((item) => item.id);
+    if (deletedOrderItemIds.length > 0) {
+      await OrderItem.destroy({ where: { id: { [Op.in]: deletedOrderItemIds } }, transaction: t });
+    }
+
+    await CartItem.destroy({ where: { product_id: id }, transaction: t });
+    await ProductVariant.destroy({ where: { product_id: id }, transaction: t });
+    await Product.destroy({ where: { id }, transaction: t });
+    return 1;
+  });
 };
 
 const getProductOrderStats = async (productIds) => {

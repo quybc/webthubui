@@ -10,18 +10,21 @@ const categoryService = require("../src/services/category.service");
 const categoryRepository = require("../src/repositories/category.repository");
 
 const originalFindById = categoryRepository.findById;
+const originalFindBySlug = categoryRepository.findBySlug;
 const originalCreate = categoryRepository.create;
 const originalUpdateById = categoryRepository.updateById;
 const originalList = categoryRepository.list;
 
 test.afterEach(() => {
   categoryRepository.findById = originalFindById;
+  categoryRepository.findBySlug = originalFindBySlug;
   categoryRepository.create = originalCreate;
   categoryRepository.updateById = originalUpdateById;
   categoryRepository.list = originalList;
 });
 
 test("createCategory tự sinh slug từ tên tiếng Việt", async () => {
+  categoryRepository.findBySlug = async () => null;
   categoryRepository.create = async (payload) => payload;
 
   const result = await categoryService.createCategory({

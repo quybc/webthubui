@@ -65,6 +65,18 @@ const createCategory = async (payload) => {
 
   const slug = toSlug(payload.name);
   if (!slug) throw new AppError("name is invalid for slug generation", 400);
+
+  const existingBySlug = await categoryRepository.findBySlug(slug, { includeInactive: true });
+  if (existingBySlug) {
+    if (!existingBySlug.is_active) {
+      return categoryRepository.updateById(existingBySlug.id, {
+        is_active: true,
+        name: String(payload.name).trim(),
+      });
+    }
+    throw new AppError(`Danh mục "${existingBySlug.name}" đã tồn tại`, 400);
+  }
+
   let level = 1;
   let parent_id = payload.parent_id || null;
 
@@ -167,16 +179,25 @@ const updateChildrenLevels = async (parentId, parentLevel) => {
 };
 
 const deleteCategory = async (id) => {
-  const children = await categoryRepository.findChildren(id);
-  if (children.length > 0) {
-    throw new AppError("Cannot delete category with children", 400);
-  }
-  const deleted = await categoryRepository.deleteById(id);
-  if (!deleted) throw new AppError("Category not found or already inactive", 404);
+  const existing = await categoryRepository.findById(id, { includeInactive: true });
+  if (!existing) throw new AppError("Không tìm thấy danh mục", 404);
 
-  // Cập nhật tất cả sản phẩm của danh mục bị xóa thành inactive
+  const children = await categoryRepository.findChildren(id, { includeInactive: true });
+  if (children.length > 0) {
+    throw new AppError("Không thể xóa danh mục đang có danh mục con", 400);
+  }
+
   const { Product } = require("../models");
-  await Product.update({ is_active: false }, { where: { category_id: id } });
+  const productCount = await Product.count({ where: { category_id: id } });
+  if (productCount > 0) {
+    throw new AppError(
+      `Danh mục đang có ${productCount} sản phẩm, vui lòng xóa hoặc chuyển sản phẩm trước khi xóa danh mục`,
+      400
+    );
+  }
+
+  const deleted = await categoryRepository.deleteById(id);
+  if (!deleted) throw new AppError("Không tìm thấy danh mục", 404);
 
   return true;
 };
