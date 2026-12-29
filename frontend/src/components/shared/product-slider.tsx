@@ -7,11 +7,11 @@ type ProductSliderProps = {
 
 export default function ProductSlider({ products }: ProductSliderProps) {
   return (
-    <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-3 snap-x snap-mandatory no-scrollbar">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:flex md:gap-4 md:overflow-x-auto md:pb-3 md:snap-x md:snap-mandatory no-scrollbar">
       {products.map((product) => (
         <div
           key={product.id}
-          className="min-w-[155px] max-w-[155px] sm:min-w-[180px] sm:max-w-[180px] md:min-w-[240px] md:max-w-[240px] shrink-0 snap-start"
+          className="min-w-0 md:min-w-[230px] md:max-w-[230px] md:shrink-0 md:snap-start"
         >
           <ProductCard product={product} />
         </div>

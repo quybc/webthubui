@@ -22,15 +22,15 @@ export default function FlashSaleSection({ products }: FlashSaleSectionProps) {
 
   return (
     <div className="space-y-4">
-      {/* Giao diện Desktop: Lưới 3 cột */}
-      <div className="hidden md:grid md:grid-cols-3 xl:grid-cols-3 md:gap-4">
+      {/* Giao diện Desktop: Lưới 4 cột cân đối */}
+      <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 md:gap-4">
         {products.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
       </div>
 
       {/* Giao diện Mobile: Lưới 2 cột xổ xuống dọc */}
-      <div className="grid grid-cols-2 gap-3 md:hidden">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:hidden">
         {displayedProductsMobile.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}

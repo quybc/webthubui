@@ -907,6 +907,21 @@ export const removeSecurityAdminIp = async (ip?: string) => {
   return unwrap(res.data);
 };
 
+export const getPaymentWebhookStatus = async () => {
+  const res = await api.get<ApiResponse<{ is_key_set: boolean; masked_key: string }>>(
+    "/api/admin/payments/webhook-status"
+  );
+  return unwrap(res.data);
+};
+
+export const savePaymentWebhookKey = async (payload: { key?: string; generate?: boolean }) => {
+  const res = await api.put<ApiResponse<{ is_key_set: boolean; masked_key: string; generated_key?: string }>>(
+    "/api/admin/payments/webhook-key",
+    payload
+  );
+  return unwrap(res.data);
+};
+
 export const getSecurityFindings = async (): Promise<SecurityFinding[]> => {
   const res = await api.get<ApiResponse<SecurityFinding[]>>("/api/admin/security/findings");
   return unwrap(res.data);

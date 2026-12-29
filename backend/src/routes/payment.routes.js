@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const express = require("express");
 const { Order } = require("../models");
 const { authenticate } = require("../middlewares/auth.middleware");
+const authorizePermissions = require("../middlewares/permission.middleware");
+const { PERMISSIONS } = require("../utils/constants");
 const securityService = require("../services/security.service");
 const AppError = require("../utils/appError");
 const { sendSuccess } = require("../utils/response");
@@ -21,17 +23,80 @@ const safeEqual = (a, b) => {
   return crypto.timingSafeEqual(bufA, bufB);
 };
 
+// GET /api/admin/payments/webhook-status
+router.get(
+  "/admin/payments/webhook-status",
+  authenticate,
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
+  async (_req, res, next) => {
+    try {
+      const secrets = await securityService.listSecrets();
+      const item = secrets.find((s) => s.key === "PAYMENT_WEBHOOK_API_KEY") || null;
+      return sendSuccess(
+        res,
+        {
+          is_key_set: Boolean(item?.is_set),
+          masked_key: item?.masked_value || "",
+        },
+        "success",
+        200
+      );
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+// PUT /api/admin/payments/webhook-key
+router.put(
+  "/admin/payments/webhook-key",
+  authenticate,
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const shouldGenerate = Boolean(req.body?.generate);
+      const rawKey = shouldGenerate
+        ? `stb_wh_${crypto.randomBytes(16).toString("hex")}`
+        : String(req.body?.key || "").trim();
+
+      if (!rawKey || rawKey.length < 8) {
+        throw new AppError("Khóa bảo mật Webhook phải có ít nhất 8 ký tự.", 400);
+      }
+      if (/^https?:\/\//i.test(rawKey)) {
+        throw new AppError("Vui lòng nhập khóa bảo mật (không dán đường dẫn URL vào ô Key).", 400);
+      }
+      if (rawKey.includes("***")) {
+        throw new AppError("Vui lòng nhập khóa mới đầy đủ (không dùng chuỗi đã che).", 400);
+      }
+
+      const saved = await securityService.upsertSecret("PAYMENT_WEBHOOK_API_KEY", rawKey);
+      return sendSuccess(
+        res,
+        {
+          is_key_set: Boolean(saved?.is_set),
+          masked_key: saved?.masked_value || "",
+          ...(shouldGenerate ? { generated_key: rawKey } : {}),
+        },
+        "Đã lưu khóa bảo mật Webhook trên website",
+        200
+      );
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 // POST /api/payments/sepay-webhook
 // Header bắt buộc: Authorization: Apikey <PAYMENT_WEBHOOK_API_KEY>
 router.post("/payments/sepay-webhook", async (req, res, next) => {
   try {
     const expectedKey = await securityService.getSecretValue("PAYMENT_WEBHOOK_API_KEY");
     if (!expectedKey) {
-      throw new AppError("Chưa cấu hình PAYMENT_WEBHOOK_API_KEY", 503);
+      throw new AppError("Chưa cấu hình PAYMENT_WEBHOOK_API_KEY trên website", 503);
     }
 
-    const authHeader = String(req.headers.authorization || "");
-    const providedKey = authHeader.replace(/^Apikey\s+/i, "").trim();
+    const authHeader = String(req.headers.authorization || "").trim();
+    const providedKey = authHeader.replace(/^(?:Apikey|Bearer)\s+/i, "").trim();
     if (!safeEqual(providedKey, expectedKey)) {
       throw new AppError("Webhook API key không hợp lệ", 401);
     }

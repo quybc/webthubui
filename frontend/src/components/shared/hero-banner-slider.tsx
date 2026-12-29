@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
 
 import type { BannerItem } from "@/features/admin/types/admin.types";
 import {
@@ -17,13 +19,18 @@ type HeroBannerSliderProps = {
   autoIntervalMs?: number;
 };
 
+const isDefaultSvgPlaceholder = (url?: string | null) => {
+  const clean = String(url || "").trim();
+  return !clean || clean === "/file.svg" || clean === "/globe.svg" || clean === "/window.svg";
+};
+
 export default function HeroBannerSlider({
   banners,
   autoIntervalMs = 5000,
 }: HeroBannerSliderProps) {
   const visible = useMemo(() => selectVisibleBanners(banners), [banners]);
   const [current, setCurrent] = useState(0);
-  const [aspectRatio, setAspectRatio] = useState<string>("3 / 1");
+  const [failedIds, setFailedIds] = useState<Record<number, boolean>>({});
   const total = visible.length;
 
   useEffect(() => {
@@ -40,50 +47,64 @@ export default function HeroBannerSlider({
 
   if (!total) return null;
   const active = visible[current];
-  const imageSrc = resolveApiImageUrl(active.image_url) || "/file.svg";
-
+  const resolvedSrc = resolveApiImageUrl(active.image_url);
+  const hasRealMedia = Boolean(resolvedSrc) && !isDefaultSvgPlaceholder(active.image_url) && !failedIds[active.id];
 
   return (
-    <section
-      className="relative w-full overflow-hidden rounded-2xl shadow-md transition-[aspect-ratio] duration-500 ease-in-out"
-      style={{ aspectRatio }}
-    >
-      {/* Ảnh hoặc video nền */}
-      {isVideoUrl(active.image_url) ? (
-        <video
-          key={active.id}
-          src={imageSrc}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 h-full w-full object-cover"
-          onLoadedMetadata={(e) => {
-            const video = e.currentTarget;
-            if (video.videoWidth && video.videoHeight) {
-              setAspectRatio(`${video.videoWidth} / ${video.videoHeight}`);
-            }
-          }}
-        />
+    <section className="relative w-full overflow-hidden rounded-2xl bg-[#134e3b] shadow-sm aspect-[16/8.5] sm:aspect-[21/8] md:aspect-[3.2/1]">
+      {hasRealMedia ? (
+        isVideoUrl(active.image_url) ? (
+          <video
+            key={active.id}
+            src={resolvedSrc}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setFailedIds((prev) => ({ ...prev, [active.id]: true }))}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <Image
+            key={active.id}
+            src={resolvedSrc}
+            alt={active.title || "Banner khuyến mãi"}
+            fill
+            priority
+            sizes="(max-width: 768px) 100vw, 1200px"
+            onError={() => setFailedIds((prev) => ({ ...prev, [active.id]: true }))}
+            className="object-cover"
+          />
+        )
       ) : (
-        <Image
-          key={active.id}
-          src={imageSrc}
-          alt={active.title || "Banner khuyến mãi"}
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover"
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            if (img.naturalWidth && img.naturalHeight) {
-              setAspectRatio(`${img.naturalWidth} / ${img.naturalHeight}`);
-            }
-          }}
-        />
+        <div className="absolute inset-0 flex flex-col justify-center bg-gradient-to-r from-[#113d2e] via-[#1b5e47] to-[#2a7c60] px-6 py-5 text-white sm:px-12 md:px-16">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10 blur-2xl sm:h-64 sm:w-64" />
+          <div className="relative z-10 max-w-xl space-y-1.5 sm:space-y-2.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-100 sm:text-xs">
+              <Sparkles size={12} />
+              Shop Thu Bùi
+            </span>
+            <h2 className="line-clamp-2 text-lg font-extrabold leading-snug sm:text-2xl md:text-3xl">
+              {active.title || "Mỹ phẩm & Đồ gia dụng chính hãng"}
+            </h2>
+            {active.subtitle ? (
+              <p className="line-clamp-2 text-xs text-emerald-100/90 sm:text-sm md:text-base">
+                {active.subtitle}
+              </p>
+            ) : null}
+            {active.cta_text ? (
+              <div className="pt-1 sm:pt-2">
+                <Link
+                  href={active.cta_link || "/products"}
+                  className="inline-flex items-center rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#134e3b] shadow-sm transition hover:bg-emerald-50 sm:px-5 sm:py-2 sm:text-sm"
+                >
+                  {active.cta_text}
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        </div>
       )}
-
-
 
       {/* Nút prev / next */}
       {total > 1 ? (
@@ -92,7 +113,7 @@ export default function HeroBannerSlider({
             type="button"
             suppressHydrationWarning
             onClick={() => setCurrent((value) => prevBannerIndex(value, total))}
-            className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/80 px-3 py-2 text-base font-bold text-[#135642] shadow transition hover:bg-white"
+            className="absolute left-2 top-1/2 z-20 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-sm font-bold text-[#135642] shadow transition hover:bg-white sm:left-3 sm:h-9 sm:w-9 sm:text-base"
             aria-label="Banner trước"
           >
             ‹
@@ -101,22 +122,22 @@ export default function HeroBannerSlider({
             type="button"
             suppressHydrationWarning
             onClick={() => setCurrent((value) => nextBannerIndex(value, total))}
-            className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/80 px-3 py-2 text-base font-bold text-[#135642] shadow transition hover:bg-white"
+            className="absolute right-2 top-1/2 z-20 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-sm font-bold text-[#135642] shadow transition hover:bg-white sm:right-3 sm:h-9 sm:w-9 sm:text-base"
             aria-label="Banner sau"
           >
             ›
           </button>
 
           {/* Dots indicator ở dưới */}
-          <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
+          <div className="absolute bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 sm:bottom-3.5 sm:gap-2">
             {visible.map((item, index) => (
               <button
                 key={item.id}
                 type="button"
                 suppressHydrationWarning
                 onClick={() => setCurrent(index)}
-                className={`h-2 rounded-full transition-all ${
-                  index === current ? "w-7 bg-white" : "w-2 bg-white/55"
+                className={`h-1.5 rounded-full transition-all sm:h-2 ${
+                  index === current ? "w-5 bg-white sm:w-7" : "w-1.5 bg-white/55 sm:w-2"
                 }`}
                 aria-label={`Chuyển tới banner ${index + 1}`}
               />

@@ -10,7 +10,7 @@ type NewProductsSectionProps = {
 
 export default function NewProductsSection({ products }: NewProductsSectionProps) {
   const [currentPage, setCurrentPage] = useState(1);
-  const ITEMS_PER_PAGE = 15;
+  const ITEMS_PER_PAGE = 12;
   const totalPages = Math.ceil(products.length / ITEMS_PER_PAGE);
 
   const displayedProducts = products.slice(
@@ -33,7 +33,7 @@ export default function NewProductsSection({ products }: NewProductsSectionProps
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-3 md:gap-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-4">
         {displayedProducts.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}

@@ -196,6 +196,12 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
             href: "/quan-li-thu-bui-shop?menu=faqs",
             menuKey: "faqs",
           },
+          {
+            id: "payment_qr",
+            label: "Thanh toán QR (SePay)",
+            href: "/quan-li-thu-bui-shop?menu=payment",
+            menuKey: "payment",
+          },
         ],
       },
       {
@@ -228,6 +234,7 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
       ...(canManagePromotions ? ["promotions"] : []),
       ...(canManageBanners ? ["banners"] : []),
       ...(canManageIntegrations ? ["reviews", "zalo"] : []),
+      ...(canManageSettings || canManageIntegrations ? ["payment_qr"] : []),
       ...(canManageFaqs || canManageChatbot ? ["chatbot"] : []),
       ...(canManageSettings ? ["general_notifications", "email_smtp", "theme_favicon", "footer_config", "shipping_config", "about_page"] : []),
     ]);

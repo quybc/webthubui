@@ -240,12 +240,12 @@ export default function AdminDashboard() {
   }, [isDarkMode]);
 
   const [activeMenu, setActiveMenu] = useState<
-    "overview" | "categories" | "products" | "orders" | "users" | "loyalty" | "staff" | "shipping" | "settings" | "faqs" | "brands" | "promotions" | "wholesale_verification" | "security"
+    "overview" | "categories" | "products" | "orders" | "users" | "loyalty" | "staff" | "shipping" | "settings" | "faqs" | "payment" | "brands" | "promotions" | "wholesale_verification" | "security"
   >(
     "overview",
   );
   const [settingsTab, setSettingsTab] = useState<
-    "banners" | "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "shipping" | "about" | "loyalty" | "payment"
+    "banners" | "notifications" | "reviews" | "theme" | "footer" | "email" | "zalo" | "shipping" | "about" | "loyalty"
   >("banners");
 
   const searchParams = useSearchParams();
@@ -920,6 +920,12 @@ export default function AdminDashboard() {
             action: () => setActiveMenu("faqs"),
             isActive: activeMenu === "faqs",
           },
+          {
+            id: "payment_qr",
+            label: "Thanh toán QR (SePay)",
+            action: () => setActiveMenu("payment"),
+            isActive: activeMenu === "payment",
+          },
         ],
       },
       {
@@ -952,6 +958,7 @@ export default function AdminDashboard() {
       ...(canManagePromotions ? ["promotions"] : []),
       ...(canManageBanners ? ["banners"] : []),
       ...(canManageIntegrations ? ["reviews", "zalo"] : []),
+      ...(canManageSettings || canManageIntegrations ? ["payment_qr"] : []),
       ...(canManageFaqs || canManageChatbot ? ["chatbot"] : []),
       ...(canManageSettings ? ["general_notifications", "email_smtp", "theme_favicon", "footer_config", "shipping_config", "about_page"] : []),
     ]);
@@ -1001,7 +1008,6 @@ export default function AdminDashboard() {
       (settingsTab === "footer" && canManageSettings) ||
       (settingsTab === "email" && canManageSettings) ||
       (settingsTab === "loyalty" && canManageSettings) ||
-      (settingsTab === "payment" && canManageSettings) ||
       (settingsTab === "zalo" && canManageIntegrations);
 
     const allowed =
@@ -1018,6 +1024,7 @@ export default function AdminDashboard() {
       (activeMenu === "promotions" && canManagePromotions) ||
       (activeMenu === "security" && canViewSecurity) ||
       (activeMenu === "faqs" && (canManageFaqs || canManageChatbot)) ||
+      (activeMenu === "payment" && (canManageSettings || canManageIntegrations)) ||
       (activeMenu === "settings" && hasSettingsAccess);
 
     if (allowed) return;
@@ -2041,17 +2048,6 @@ export default function AdminDashboard() {
                   >
                     Email SMTP
                   </button> : null}
-                  {canManageSettings ? <button
-                    type="button"
-                    onClick={() => setSettingsTab("payment")}
-                    className={`rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
-                      settingsTab === "payment"
-                        ? "bg-[#1f6a52] text-white shadow-sm"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    Thanh toán QR
-                  </button> : null}
                 </div>
               )}
               <div>
@@ -2059,8 +2055,6 @@ export default function AdminDashboard() {
                   <BannerManager />
                 ) : settingsTab === "loyalty" ? (
                   canManageSettings ? <LoyaltySettingsPanel /> : null
-                ) : settingsTab === "payment" ? (
-                  canManageSettings ? <PaymentSettingsPanel /> : null
                 ) : settingsTab === "zalo" && canManageIntegrations ? (
                   <SystemSettingManager activeTab={settingsTab} />
                 ) : (
@@ -2068,6 +2062,10 @@ export default function AdminDashboard() {
                 )}
               </div>
             </div>
+          ) : null}
+
+          {activeMenu === "payment" && (canManageSettings || canManageIntegrations) ? (
+            <PaymentSettingsPanel />
           ) : null}
 
           {activeMenu === "faqs" && (canManageFaqs || canManageChatbot) ? (

@@ -15,6 +15,7 @@ export type ProductItem = {
   salePrice?: number;
   rating: number;
   sold: number;
+  stock?: number;
   brand: string;
   category: string;
   images?: string[];
