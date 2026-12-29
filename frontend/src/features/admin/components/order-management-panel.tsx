@@ -711,7 +711,7 @@ export default function OrderManagementPanel({
                   </div>
                   <div className="border-t border-border pt-2 flex items-center justify-between text-xs">
                     <span className="text-neutral-600">Hình thức thanh toán</span>
-                    {selectedOrder.payment_method === "BANK" ? (
+                    {selectedOrder.payment_method === "BANK" || selectedOrder.payment_status === "paid" ? (
                       selectedOrder.payment_status === "paid" || selectedOrder.status !== "pending" ? (
                         <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                           Đã chuyển khoản

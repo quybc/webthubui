@@ -22,6 +22,8 @@ export interface Order {
   id: number;
   user_id: number;
   status: string;
+  payment_method?: string | null;
+  payment_status?: string | null;
   total_amount: string; // Decimal in DB usually comes as string in JSON
   shipping_address: string;
   createdAt: string;

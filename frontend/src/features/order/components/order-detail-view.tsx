@@ -154,11 +154,31 @@ export default function OrderDetailView({ orderId, onBack }: OrderDetailViewProp
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-border pt-3">
-            <span className="text-sm font-semibold text-neutral-600">Tổng thanh toán</span>
-            <span className="text-xl font-extrabold text-primary">
-              {Number(order.total_amount).toLocaleString("vi-VN")}đ
-            </span>
+          <div className="space-y-2 border-t border-border pt-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-neutral-600">Hình thức thanh toán</span>
+              {order.payment_method === "BANK" || order.payment_status === "paid" ? (
+                order.payment_status === "paid" || order.status !== "pending" ? (
+                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    Đã chuyển khoản
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                    Chờ chuyển khoản
+                  </span>
+                )
+              ) : (
+                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                  Nhận tiền khi lấy (COD)
+                </span>
+              )}
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-neutral-600">Tổng thanh toán</span>
+              <span className="text-xl font-extrabold text-primary">
+                {Number(order.total_amount).toLocaleString("vi-VN")}đ
+              </span>
+            </div>
           </div>
 
           {cancelError && (
