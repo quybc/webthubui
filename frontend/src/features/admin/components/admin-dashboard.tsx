@@ -1942,7 +1942,11 @@ export default function AdminDashboard() {
           {activeMenu === "categories" && canManageCategories ? <CategoryManagementPanel /> : null}
 
           {activeMenu === "orders" && canViewOrders ? (
-            <OrderManagementPanel canManage={canManageOrders} searchQuery={globalSearch} />
+            <OrderManagementPanel
+              canManage={canManageOrders}
+              isAdmin={isSuperAdmin}
+              searchQuery={globalSearch}
+            />
           ) : null}
 
           {activeMenu === "users" && canViewCustomers ? (

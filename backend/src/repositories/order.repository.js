@@ -78,8 +78,20 @@ const updateProductStock = async (productId, nextStock, transaction) => {
   );
 };
 
+// Exclude deleted orders and unpaid bank-transfer orders still awaiting SePay confirmation.
+const ADMIN_VISIBLE_ORDER_WHERE = {
+  deleted_at: null,
+  [Op.or]: [
+    { payment_method: { [Op.ne]: "BANK" } },
+    { payment_method: null },
+    { payment_status: "paid" },
+    { status: { [Op.ne]: "pending" } },
+  ],
+};
+
 const listOrdersForAdmin = async () => {
   return Order.findAll({
+    where: ADMIN_VISIBLE_ORDER_WHERE,
     include: [
       { model: User },
       { model: OrderItem, include: [{ model: Product }, { model: ProductVariant }] },
@@ -91,12 +103,24 @@ const listOrdersForAdmin = async () => {
 
 const listOrdersForUser = async (userId) => {
   return Order.findAll({
-    where: { user_id: userId },
+    where: { user_id: userId, deleted_at: null },
     include: [
       { model: OrderItem, include: [{ model: Product }, { model: ProductVariant }] },
       { model: Discount },
     ],
     order: [["id", "DESC"]],
+  });
+};
+
+const listDeletedOrders = async () => {
+  return Order.findAll({
+    where: { deleted_at: { [Op.ne]: null } },
+    include: [
+      { model: User, include: [{ model: Profile }] },
+      { model: OrderItem, include: [{ model: Product }, { model: ProductVariant }] },
+      { model: Discount },
+    ],
+    order: [["deleted_at", "DESC"], ["id", "DESC"]],
   });
 };
 
@@ -116,6 +140,7 @@ const updateOrderStatus = async (orderId, status, transaction = null) => {
 
 const getRecentOrders = async (limit = 5) => {
   return Order.findAll({
+    where: ADMIN_VISIBLE_ORDER_WHERE,
     include: [
       { model: User, include: [{ model: Profile }] },
       { model: OrderItem, include: [{ model: Product }, { model: ProductVariant }] }
@@ -128,6 +153,7 @@ const getRecentOrders = async (limit = 5) => {
 const getOrdersSince = async (date) => {
   return Order.findAll({
     where: {
+      deleted_at: null,
       createdAt: {
         [Op.gte]: date
       }
@@ -152,10 +178,12 @@ module.exports = {
   updateProductStock,
   listOrdersForAdmin,
   listOrdersForUser,
+  listDeletedOrders,
   findOrderById,
   updateOrderStatus,
   getRecentOrders,
   getOrdersSince,
+  ADMIN_VISIBLE_ORDER_WHERE,
 };
 
 

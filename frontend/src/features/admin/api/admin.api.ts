@@ -384,6 +384,18 @@ export const updateAdminOrderStatus = async (id: number, status: string) => {
   return unwrap(res.data);
 };
 
+export const deleteAdminOrder = async (id: number, reason: string) => {
+  const res = await api.delete<ApiResponse<any>>(`/api/orders/${id}`, {
+    data: { reason },
+  });
+  return unwrap(res.data);
+};
+
+export const listDeletedAdminOrders = async () => {
+  const res = await api.get<ApiResponse<any[]>>("/api/orders/deleted-history");
+  return unwrap(res.data);
+};
+
 export type ChatbotProvider = "gemini" | "claude" | "openai";
 
 export type ChatbotConfigPayload = {
@@ -824,6 +836,11 @@ export const updateAdminStaffPermissions = async (id: number, permissions: strin
 
 export const updateAdminStaffStatus = async (id: number, is_active: boolean): Promise<AdminStaff> => {
   const res = await api.put<ApiResponse<AdminStaff>>(`/api/admin/staff/${id}/status`, { is_active });
+  return unwrap(res.data);
+};
+
+export const deleteAdminStaff = async (id: number): Promise<{ id: number }> => {
+  const res = await api.delete<ApiResponse<{ id: number }>>(`/api/admin/staff/${id}`);
   return unwrap(res.data);
 };
 

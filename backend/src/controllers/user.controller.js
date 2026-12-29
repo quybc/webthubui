@@ -248,6 +248,15 @@ const updateStaffStatus = async (req, res, next) => {
   }
 };
 
+const deleteStaff = async (req, res, next) => {
+  try {
+    const result = await userService.deleteStaff(req.params.id, req.user);
+    return sendSuccess(res, result, "Đã xóa tài khoản thành công", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 const getPermissionCatalog = async (_req, res, next) => {
   try {
     const result = await userService.getPermissionCatalog();
@@ -283,5 +292,6 @@ module.exports = {
   updateStaff,
   updateStaffPermissions,
   updateStaffStatus,
+  deleteStaff,
   getPermissionCatalog,
 };

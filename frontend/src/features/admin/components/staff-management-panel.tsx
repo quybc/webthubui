@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Eye, EyeOff, KeyRound, Plus, Search, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Check, CheckCircle2, Eye, EyeOff, KeyRound, Plus, Search, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import {
   createAdminStaff,
+  deleteAdminStaff,
   listAdminPermissions,
   listAdminStaff,
   updateAdminStaff,
@@ -127,6 +128,8 @@ export default function StaffManagementPanel() {
   const [newPassword, setNewPassword] = useState("");
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [pwdError, setPwdError] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<AdminStaff | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [toastMsg, setToastMsg] = useState("");
 
   const staffQuery = useQuery({
@@ -187,6 +190,21 @@ export default function StaffManagementPanel() {
       updateAdminStaffStatus(id, is_active),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["admin-staff"] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteAdminStaff(id),
+    onSuccess: async () => {
+      const name = deleteTarget?.full_name || "tài khoản";
+      setDeleteTarget(null);
+      setDeleteError("");
+      await qc.invalidateQueries({ queryKey: ["admin-staff"] });
+      setToastMsg(`Đã xóa tài khoản ${name}.`);
+      setTimeout(() => setToastMsg(""), 4000);
+    },
+    onError: (err: any) => {
+      setDeleteError(err?.response?.data?.message || err?.message || "Không thể xóa tài khoản.");
     },
   });
 
@@ -431,6 +449,17 @@ export default function StaffManagementPanel() {
                           {staff.is_active ? "Khóa" : "Mở khóa"}
                         </button>
                       ) : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteTarget(staff);
+                          setDeleteError("");
+                        }}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 size={13} />
+                        Xóa
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -839,6 +868,44 @@ export default function StaffManagementPanel() {
                 className="rounded-xl bg-[#1f6a52] px-4 py-2 text-xs font-bold text-white hover:bg-[#18523f] disabled:opacity-50"
               >
                 {resetPwdMutation.isPending ? "Đang lưu..." : "Lưu thay đổi"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {deleteTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">Xác nhận xóa tài khoản</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Bạn có chắc chắn muốn xóa tài khoản{" "}
+              <strong className="text-slate-900">{deleteTarget.full_name}</strong>{" "}
+              ({deleteTarget.phone || deleteTarget.email || `#${deleteTarget.id}`}) không?
+            </p>
+            {deleteError ? (
+              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                {deleteError}
+              </p>
+            ) : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteError("");
+                }}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate(deleteTarget.id)}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deleteMutation.isPending ? "Đang xóa..." : "Xác nhận xóa"}
               </button>
             </div>
           </div>

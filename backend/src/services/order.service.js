@@ -12,6 +12,76 @@ const hasPermission = (requester, permission) =>
   requester?.role === ROLES.ADMIN ||
   (Array.isArray(requester?.permissions) && requester.permissions.includes(permission));
 
+const isAdminRequester = (requester) =>
+  Boolean(requester?.isSuperAdmin || requester?.role === ROLES.ADMIN);
+
+const QR_PAYMENT_TTL_MS = 5 * 60 * 1000;
+
+const restoreOrderItemsStock = async (orderItems, transaction) => {
+  const { Product, ProductVariant } = require("../models");
+  for (const item of orderItems || []) {
+    const qty = Number(item?.quantity || 0);
+    if (!qty || !item?.product_id) continue;
+    await Product.increment("stock", {
+      by: qty,
+      where: { id: item.product_id },
+      transaction,
+    });
+    if (item.product_variant_id) {
+      await ProductVariant.increment("stock", {
+        by: qty,
+        where: { id: item.product_variant_id },
+        transaction,
+      });
+    }
+  }
+};
+
+const cancelExpiredBankOrderById = async (orderId) => {
+  const { Order, OrderItem } = require("../models");
+  return sequelize.transaction(async (t) => {
+    const order = await Order.findByPk(orderId, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (
+      !order ||
+      order.deleted_at ||
+      order.payment_method !== "BANK" ||
+      order.payment_status === "paid" ||
+      order.status !== "pending" ||
+      !order.payment_expires_at ||
+      new Date(order.payment_expires_at).getTime() > Date.now()
+    ) {
+      return order;
+    }
+
+    const items = await OrderItem.findAll({ where: { order_id: order.id }, transaction: t });
+    await restoreOrderItemsStock(items, t);
+    await order.update({ status: "cancelled" }, { transaction: t });
+    return order;
+  });
+};
+
+const cancelExpiredBankOrders = async () => {
+  const { Op } = require("sequelize");
+  const { Order } = require("../models");
+  const expiredOrders = await Order.findAll({
+    where: {
+      deleted_at: null,
+      payment_method: "BANK",
+      payment_status: { [Op.ne]: "paid" },
+      status: "pending",
+      payment_expires_at: { [Op.lte]: new Date() },
+    },
+    attributes: ["id"],
+  });
+
+  for (const row of expiredOrders) {
+    await cancelExpiredBankOrderById(row.id);
+  }
+};
+
 const calculateShippingFee = async (subtotal, shippingAddress) => {
   try {
     const settings = await SystemSetting.findAll({
@@ -263,6 +333,10 @@ const createOrder = async (requester, payload) => {
 
     const shipping_fee = await calculateShippingFee(total, shipping_address);
     const final_total = total - discount_amount + shipping_fee;
+    const rawMethod = String(payload?.payment_method || "COD").trim().toUpperCase();
+    const payment_method = rawMethod === "BANK" ? "BANK" : "COD";
+    const payment_expires_at =
+      payment_method === "BANK" ? new Date(Date.now() + QR_PAYMENT_TTL_MS) : null;
 
     const order = await orderRepository.createOrder(
       {
@@ -274,6 +348,9 @@ const createOrder = async (requester, payload) => {
         shipping_fee: shipping_fee.toFixed(2),
         total_amount: final_total.toFixed(2),
         shipping_address,
+        payment_method,
+        payment_status: "unpaid",
+        payment_expires_at,
       },
       t
     );
@@ -306,6 +383,7 @@ const createOrder = async (requester, payload) => {
 };
 
 const listOrders = async (requester) => {
+  await cancelExpiredBankOrders();
   if (requester.role === ROLES.ADMIN || hasPermission(requester, PERMISSIONS.ORDERS_VIEW)) {
     return orderRepository.listOrdersForAdmin();
   }
@@ -313,14 +391,69 @@ const listOrders = async (requester) => {
 };
 
 const getOrder = async (id, requester) => {
+  await cancelExpiredBankOrderById(id);
   const order = await orderRepository.findOrderById(id);
-  if (!order) throw new AppError("Order not found", 404);
+  if (!order || order.deleted_at) throw new AppError("Order not found", 404);
 
   if (requester.role !== ROLES.ADMIN && !hasPermission(requester, PERMISSIONS.ORDERS_VIEW) && order.user_id !== requester.id) {
     throw new AppError("Forbidden", 403);
   }
 
   return order;
+};
+
+const deleteOrderByAdmin = async (orderId, reason, requester) => {
+  if (!isAdminRequester(requester)) {
+    throw new AppError("Chỉ tài khoản Admin mới có quyền xóa đơn hàng", 403);
+  }
+  const trimmedReason = String(reason || "").trim();
+  if (!trimmedReason) {
+    throw new AppError("Vui lòng nhập lý do xóa đơn hàng", 400);
+  }
+
+  const { Order, OrderItem } = require("../models");
+  const deletedOrder = await sequelize.transaction(async (t) => {
+    const order = await Order.findByPk(orderId, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!order || order.deleted_at) {
+      throw new AppError("Không tìm thấy đơn hàng", 404);
+    }
+
+    if (["pending", "confirmed", "shipping"].includes(order.status)) {
+      const items = await OrderItem.findAll({ where: { order_id: order.id }, transaction: t });
+      await restoreOrderItemsStock(items, t);
+    }
+
+    const deletedByName =
+      requester.full_name || requester.email || requester.phone || `Admin #${requester.id}`;
+
+    await order.update(
+      {
+        deleted_at: new Date(),
+        deleted_by: requester.id || null,
+        deleted_by_name: deletedByName,
+        delete_reason: trimmedReason,
+      },
+      { transaction: t }
+    );
+    return order;
+  });
+
+  return {
+    id: deletedOrder.id,
+    deleted_at: deletedOrder.deleted_at,
+    deleted_by_name: deletedOrder.deleted_by_name,
+    delete_reason: deletedOrder.delete_reason,
+  };
+};
+
+const listDeletedOrders = async (requester) => {
+  if (!isAdminRequester(requester)) {
+    throw new AppError("Chỉ tài khoản Admin mới có quyền xem lịch sử xóa đơn hàng", 403);
+  }
+  return orderRepository.listDeletedOrders();
 };
 
 const updateOrderStatus = async (orderId, status, requester) => {
@@ -388,6 +521,7 @@ const cancelMyOrder = async (orderId, requester) => {
 };
 
 const getDashboardStats = async () => {
+  await cancelExpiredBankOrders();
   const { Op } = require("sequelize");
   const { Order, OrderItem, Product, Category, Brand, Discount, User, Role } = require("../models");
 
@@ -413,7 +547,10 @@ const getDashboardStats = async () => {
     activePromotions,
     validOrderItems,
   ] = await Promise.all([
-    Order.findAll({ attributes: ["id", "status", "total_amount", "createdAt"] }),
+    Order.findAll({
+      where: orderRepository.ADMIN_VISIBLE_ORDER_WHERE,
+      attributes: ["id", "status", "total_amount", "createdAt"],
+    }),
     userRepository.getUserStats(),
     User.count({
       where: { createdAt: { [Op.gte]: monthStart } },
@@ -448,7 +585,7 @@ const getDashboardStats = async () => {
         {
           model: Order,
           attributes: [],
-          where: { status: { [Op.ne]: "cancelled" } },
+          where: { ...orderRepository.ADMIN_VISIBLE_ORDER_WHERE, status: { [Op.ne]: "cancelled" } },
           required: true,
         },
         {
@@ -615,5 +752,9 @@ module.exports = {
   getOrder,
   updateOrderStatus,
   cancelMyOrder,
+  deleteOrderByAdmin,
+  listDeletedOrders,
+  cancelExpiredBankOrderById,
+  cancelExpiredBankOrders,
   getDashboardStats,
 };

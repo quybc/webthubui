@@ -261,6 +261,57 @@ const ensureOrdersSchemaCompatibility = async () => {
       defaultValue: 0,
     });
   }
+
+  if (!columns.payment_method) {
+    await qi.addColumn("orders", "payment_method", {
+      type: DataTypes.STRING(32),
+      allowNull: false,
+      defaultValue: "COD",
+    });
+  }
+
+  if (!columns.payment_status) {
+    await qi.addColumn("orders", "payment_status", {
+      type: DataTypes.STRING(32),
+      allowNull: false,
+      defaultValue: "unpaid",
+    });
+  }
+
+  if (!columns.payment_expires_at) {
+    await qi.addColumn("orders", "payment_expires_at", {
+      type: DataTypes.DATE,
+      allowNull: true,
+    });
+  }
+
+  if (!columns.deleted_at) {
+    await qi.addColumn("orders", "deleted_at", {
+      type: DataTypes.DATE,
+      allowNull: true,
+    });
+  }
+
+  if (!columns.deleted_by) {
+    await qi.addColumn("orders", "deleted_by", {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    });
+  }
+
+  if (!columns.deleted_by_name) {
+    await qi.addColumn("orders", "deleted_by_name", {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    });
+  }
+
+  if (!columns.delete_reason) {
+    await qi.addColumn("orders", "delete_reason", {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    });
+  }
 };
 
 const ensureCartAndOrderItemsSchemaCompatibility = async () => {
@@ -722,6 +773,12 @@ const start = async () => {
     await userRepository.replaceUserPermissions(adminUserId, permissionIds);
     await customerMasterService.syncFromWebUserId(adminUserId).catch(() => {});
   }
+
+  const orderService = require("./services/order.service");
+  orderService.cancelExpiredBankOrders().catch(() => {});
+  setInterval(() => {
+    orderService.cancelExpiredBankOrders().catch(() => {});
+  }, 30 * 1000).unref();
 
   app.listen(env.port, () => {
     process.stdout.write(`Server running on port ${env.port}\n`);

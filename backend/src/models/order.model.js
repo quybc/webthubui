@@ -17,6 +17,13 @@ const Order = sequelize.define(
     total_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     shipping_address: { type: DataTypes.STRING(255), allowNull: true },
     shipping_fee: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    payment_method: { type: DataTypes.STRING(32), allowNull: false, defaultValue: "COD" },
+    payment_status: { type: DataTypes.STRING(32), allowNull: false, defaultValue: "unpaid" },
+    payment_expires_at: { type: DataTypes.DATE, allowNull: true },
+    deleted_at: { type: DataTypes.DATE, allowNull: true },
+    deleted_by: { type: DataTypes.INTEGER, allowNull: true },
+    deleted_by_name: { type: DataTypes.STRING(150), allowNull: true },
+    delete_reason: { type: DataTypes.TEXT, allowNull: true },
   },
   {
     tableName: "orders",

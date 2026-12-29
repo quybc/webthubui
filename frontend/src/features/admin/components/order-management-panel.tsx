@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ShoppingBag, RefreshCw, X } from "lucide-react";
-import { listAdminOrders, updateAdminOrderStatus } from "../api/admin.api";
+import { ChevronLeft, ChevronRight, ShoppingBag, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  deleteAdminOrder,
+  listAdminOrders,
+  listDeletedAdminOrders,
+  updateAdminOrderStatus,
+} from "../api/admin.api";
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20];
 
@@ -60,6 +65,11 @@ type OrderDetail = {
   id: number;
   user_id?: number | null;
   status: string;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  deleted_at?: string | null;
+  deleted_by_name?: string | null;
+  delete_reason?: string | null;
   createdAt?: string;
   shipping_address?: string;
   sub_total?: number | string;
@@ -84,15 +94,20 @@ const getOrderBreakdown = (order: OrderDetail) => {
 
 export default function OrderManagementPanel({
   canManage = true,
+  isAdmin = false,
   searchQuery = "",
 }: {
   canManage?: boolean;
+  isAdmin?: boolean;
   searchQuery?: string;
 }) {
   const [filterStatus, setFilterStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<number | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
 
   useEffect(() => {
@@ -113,10 +128,30 @@ export default function OrderManagementPanel({
     queryFn: listAdminOrders,
   });
 
+  const deletedOrdersQuery = useQuery({
+    queryKey: ["admin-deleted-orders"],
+    queryFn: listDeletedAdminOrders,
+    enabled: isAdmin && filterStatus === "deleted",
+  });
+
   const mutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) => updateAdminOrderStatus(id, status),
     onSuccess: () => {
       refetch();
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => deleteAdminOrder(id, reason),
+    onSuccess: () => {
+      setDeletingOrderId(null);
+      setDeleteReason("");
+      setDeleteError("");
+      refetch();
+      deletedOrdersQuery.refetch();
+    },
+    onError: (err: any) => {
+      setDeleteError(err?.response?.data?.message || err?.message || "Không thể xóa đơn hàng");
     },
   });
 
@@ -234,7 +269,7 @@ export default function OrderManagementPanel({
       {/* Danh sách & Bộ lọc */}
       <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
         <div className="p-4 border-b border-border flex flex-wrap gap-4 items-center justify-between bg-neutral-50">
-          <div className="flex bg-neutral-100 p-1 rounded-lg gap-1">
+          <div className="flex flex-wrap bg-neutral-100 p-1 rounded-lg gap-1">
             {[
               { key: "all", label: "Tất cả" },
               { key: "pending", label: "Chờ xử lý" },
@@ -242,6 +277,7 @@ export default function OrderManagementPanel({
               { key: "shipping", label: "Giao hàng" },
               { key: "completed", label: "Hoàn thành" },
               { key: "cancelled", label: "Đã hủy" },
+              ...(isAdmin ? [{ key: "deleted", label: "Lịch sử xóa" }] : []),
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -259,14 +295,76 @@ export default function OrderManagementPanel({
           </div>
           
           <button
-            onClick={() => refetch()}
+            onClick={() => (filterStatus === "deleted" ? deletedOrdersQuery.refetch() : refetch())}
             className="flex items-center gap-1 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-50 transition-colors"
           >
-            <RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
+            <RefreshCw
+              size={14}
+              className={(filterStatus === "deleted" ? deletedOrdersQuery.isFetching : isLoading) ? "animate-spin" : ""}
+            />
             Làm mới
           </button>
         </div>
 
+        {filterStatus === "deleted" && isAdmin ? (
+          deletedOrdersQuery.isLoading ? (
+            <p className="p-5 text-sm text-neutral-500">Đang tải lịch sử xóa đơn hàng...</p>
+          ) : deletedOrdersQuery.error ? (
+            <p className="p-5 text-sm text-red-500">
+              Có lỗi xảy ra: {(deletedOrdersQuery.error as Error).message}
+            </p>
+          ) : !Array.isArray(deletedOrdersQuery.data) || deletedOrdersQuery.data.length === 0 ? (
+            <div className="py-10 text-center text-neutral-400">
+              <p>Chưa có đơn hàng nào bị xóa.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[800px] text-left border-collapse">
+                <thead>
+                  <tr className="bg-neutral-50 border-b border-border text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
+                    <th className="px-4 py-2.5">Mã đơn</th>
+                    <th className="px-4 py-2.5">Khách hàng</th>
+                    <th className="px-4 py-2.5 text-right">Tổng cộng</th>
+                    <th className="px-4 py-2.5">Người xóa</th>
+                    <th className="px-4 py-2.5">Thời gian xóa</th>
+                    <th className="px-4 py-2.5">Lý do xóa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {deletedOrdersQuery.data.map((order: OrderDetail) => {
+                    const customer = parseCustomerInfo(order.shipping_address || "");
+                    return (
+                      <tr key={order.id} className="hover:bg-neutral-50/80 transition-colors">
+                        <td className="px-4 py-3 text-[13px] font-semibold text-neutral-800">
+                          {formatOrderCode(order.id)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-[13px] font-medium text-neutral-800">{customer.name}</p>
+                          <p className="text-[11px] text-neutral-500">{customer.phone}</p>
+                        </td>
+                        <td className="px-4 py-3 text-right text-[13px] font-semibold text-neutral-800">
+                          {formatMoney(order.total_amount)}
+                        </td>
+                        <td className="px-4 py-3 text-[12.5px] font-medium text-neutral-700">
+                          {order.deleted_by_name || "Admin"}
+                        </td>
+                        <td className="px-4 py-3 text-[12px] text-neutral-500">
+                          {order.deleted_at
+                            ? new Date(order.deleted_at).toLocaleString("vi-VN")
+                            : "N/A"}
+                        </td>
+                        <td className="px-4 py-3 text-[12.5px] text-rose-700 max-w-xs break-words">
+                          {order.delete_reason || "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : (
+          <>
         {isLoading && <p className="p-5 text-sm text-neutral-500">Đang tải danh sách đơn hàng...</p>}
         {error && <p className="p-5 text-sm text-red-500">Có lỗi xảy ra: {(error as Error).message}</p>}
 
@@ -399,6 +497,22 @@ export default function OrderManagementPanel({
                               Đã cộng điểm
                             </span>
                           )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeletingOrderId(order.id);
+                                setDeleteReason("");
+                                setDeleteError("");
+                              }}
+                              disabled={deleteMutation.isPending}
+                              title="Xóa đơn hàng (Chỉ Admin)"
+                              className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <Trash2 size={12} />
+                              Xóa
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -453,6 +567,8 @@ export default function OrderManagementPanel({
               </button>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
 
@@ -593,6 +709,24 @@ export default function OrderManagementPanel({
                     <span>Tổng khách thanh toán</span>
                     <span className="text-emerald-600">{formatMoney(totalAmount)}</span>
                   </div>
+                  <div className="border-t border-border pt-2 flex items-center justify-between text-xs">
+                    <span className="text-neutral-600">Hình thức thanh toán</span>
+                    {selectedOrder.payment_method === "BANK" ? (
+                      selectedOrder.payment_status === "paid" || selectedOrder.status !== "pending" ? (
+                        <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          Đã chuyển khoản
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                          Chờ chuyển khoản
+                        </span>
+                      )
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                        Nhận tiền khi lấy (COD)
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -609,6 +743,63 @@ export default function OrderManagementPanel({
           </div>
         );
       })()}
+
+      {/* Modal Xác nhận Xóa đơn hàng (Chỉ Admin) */}
+      {deletingOrderId && isAdmin && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 animate-scale-up">
+            <h3 className="text-lg font-bold text-neutral-800">
+              Xóa đơn hàng {formatOrderCode(deletingOrderId)}
+            </h3>
+            <p className="text-xs text-neutral-500 mt-1">
+              Đơn hàng sẽ được chuyển vào mục <strong>Lịch sử xóa</strong> và ghi nhận lý do.
+            </p>
+            <div className="mt-4">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+                Lý do xóa đơn hàng <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={deleteReason}
+                onChange={(e) => {
+                  setDeleteReason(e.target.value);
+                  if (deleteError) setDeleteError("");
+                }}
+                placeholder="Nhập lý do xóa (ví dụ: Đơn trùng, khách đặt nhầm, đơn test...)"
+                className="w-full rounded-lg border border-border px-3 py-2 text-sm text-neutral-800 outline-none focus:border-primary"
+              />
+              {deleteError && <p className="mt-1.5 text-xs text-rose-600">{deleteError}</p>}
+            </div>
+            <div className="flex justify-end gap-3 mt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletingOrderId(null);
+                  setDeleteReason("");
+                  setDeleteError("");
+                }}
+                className="px-4 py-1.5 border border-border rounded-lg text-sm text-neutral-600 hover:bg-neutral-50"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!deleteReason.trim()) {
+                    setDeleteError("Vui lòng nhập lý do xóa đơn hàng.");
+                    return;
+                  }
+                  deleteMutation.mutate({ id: deletingOrderId, reason: deleteReason.trim() });
+                }}
+                disabled={deleteMutation.isPending}
+                className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg text-sm disabled:opacity-50"
+              >
+                {deleteMutation.isPending ? "Đang xóa..." : "Xác nhận xóa"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Xác nhận Hủy */}
       {cancellingOrderId && (

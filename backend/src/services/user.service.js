@@ -490,6 +490,43 @@ const updateStaffStatus = async (id, isActive) => {
   return getStaffById(id);
 };
 
+const deleteStaff = async (id, requester) => {
+  const existing = await userRepository.findByIdWithRole(id);
+  if (!existing) throw new AppError("Không tìm thấy tài khoản", 404);
+  if (!isInternalRole(existing.Role?.name)) {
+    throw new AppError("Tài khoản này không thuộc nhân viên/quản trị", 400);
+  }
+  if (Number(existing.id) === Number(requester?.id)) {
+    throw new AppError("Không thể tự xóa tài khoản đang đăng nhập", 400);
+  }
+
+  const isTargetAdmin = existing.Role?.name === ROLES.ADMIN || Boolean(existing.is_super_admin);
+  if (isTargetAdmin) {
+    const { Op } = require("sequelize");
+    const { User, Role } = require("../models");
+    const activeAdmins = await User.count({
+      where: {
+        is_active: true,
+        id: { [Op.ne]: existing.id },
+      },
+      include: [
+        {
+          model: Role,
+          where: { name: ROLES.ADMIN },
+          required: true,
+        },
+      ],
+    });
+    if (activeAdmins < 1) {
+      throw new AppError("Không thể xóa tài khoản Chủ cửa hàng cuối cùng", 400);
+    }
+  }
+
+  const deleted = await userRepository.deleteById(id);
+  if (!deleted) throw new AppError("Không tìm thấy tài khoản", 404);
+  return { id: Number(id) };
+};
+
 const deleteUser = async (id) => {
   const deleted = await userRepository.deleteById(id);
   if (!deleted) throw new AppError("User not found", 404);
@@ -973,6 +1010,7 @@ module.exports = {
   updateStaff,
   updateStaffPermissions,
   updateStaffStatus,
+  deleteStaff,
   sendWholesaleOtp,
   verifyWholesaleOtp,
   registerWholesale,

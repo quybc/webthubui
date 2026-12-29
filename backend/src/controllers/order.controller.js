@@ -91,6 +91,24 @@ const getDashboardStats = async (req, res, next) => {
   }
 };
 
+const deleteOrder = async (req, res, next) => {
+  try {
+    const result = await orderService.deleteOrderByAdmin(req.params.id, req.body?.reason, req.user);
+    return sendSuccess(res, result, "Đã xóa đơn hàng thành công", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getDeletedOrders = async (req, res, next) => {
+  try {
+    const items = await orderService.listDeletedOrders(req.user);
+    return sendSuccess(res, items, "success", 200);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
   getCart,
   addToCart,
@@ -101,6 +119,8 @@ module.exports = {
   getOrderById,
   cancelOrder,
   updateOrderStatus,
+  deleteOrder,
+  getDeletedOrders,
   getDashboardStats,
 };
 

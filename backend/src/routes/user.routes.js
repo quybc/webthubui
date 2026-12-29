@@ -229,5 +229,6 @@ router.get("/admin/staff/:id", authenticate, authorizePermissions(PERMISSIONS.ST
 router.put("/admin/staff/:id", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.updateStaff);
 router.put("/admin/staff/:id/permissions", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.updateStaffPermissions);
 router.put("/admin/staff/:id/status", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.updateStaffStatus);
+router.delete("/admin/staff/:id", authenticate, authorizePermissions(PERMISSIONS.STAFF_MANAGE), userController.deleteStaff);
 
 module.exports = router;

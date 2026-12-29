@@ -5,6 +5,7 @@ const { authenticate } = require("../middlewares/auth.middleware");
 const authorizePermissions = require("../middlewares/permission.middleware");
 const { PERMISSIONS } = require("../utils/constants");
 const securityService = require("../services/security.service");
+const orderService = require("../services/order.service");
 const AppError = require("../utils/appError");
 const { sendSuccess } = require("../utils/response");
 
@@ -111,10 +112,12 @@ router.post("/payments/sepay-webhook", async (req, res, next) => {
       return sendSuccess(res, { ignored: true, reason: "order_code_not_found" }, "ignored", 200);
     }
 
-    const order = await Order.findByPk(orderId);
-    if (!order) {
+    let order = await Order.findByPk(orderId);
+    if (!order || order.deleted_at) {
       return sendSuccess(res, { ignored: true, reason: "order_not_found" }, "ignored", 200);
     }
+
+    order = await orderService.cancelExpiredBankOrderById(order.id);
 
     if (order.status === "cancelled") {
       return sendSuccess(res, { ignored: true, reason: "order_cancelled" }, "ignored", 200);
@@ -135,7 +138,7 @@ router.post("/payments/sepay-webhook", async (req, res, next) => {
       );
     }
 
-    await order.update({ status: "confirmed" });
+    await order.update({ status: "confirmed", payment_method: "BANK", payment_status: "paid" });
 
     return sendSuccess(
       res,
@@ -156,9 +159,16 @@ router.get("/payments/order/:id/status", authenticate, async (req, res, next) =>
       throw new AppError("Mã đơn hàng không hợp lệ", 400);
     }
 
-    const order = await Order.findByPk(orderId);
-    if (!order) throw new AppError("Không tìm thấy đơn hàng", 404);
+    let order = await Order.findByPk(orderId);
+    if (!order || order.deleted_at) throw new AppError("Không tìm thấy đơn hàng", 404);
     if (order.user_id !== req.user.id) throw new AppError("Forbidden", 403);
+
+    order = await orderService.cancelExpiredBankOrderById(order.id);
+    const expired =
+      order.payment_method === "BANK" &&
+      order.payment_status !== "paid" &&
+      order.status === "cancelled" &&
+      Boolean(order.payment_expires_at && new Date(order.payment_expires_at).getTime() <= Date.now());
 
     return sendSuccess(
       res,
@@ -167,6 +177,8 @@ router.get("/payments/order/:id/status", authenticate, async (req, res, next) =>
         status: order.status,
         total_amount: Number(order.total_amount || 0),
         paid: order.status !== "pending" && order.status !== "cancelled",
+        expired,
+        payment_expires_at: order.payment_expires_at || null,
       },
       "success",
       200,

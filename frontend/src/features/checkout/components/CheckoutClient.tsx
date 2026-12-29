@@ -149,6 +149,8 @@ export default function CheckoutClient() {
   }, [districtCode]);
   const [successOrder, setSuccessOrder] = useState<OrderResponse | null>(null);
   const [paidConfirmed, setPaidConfirmed] = useState(false);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(300);
+  const [qrExpired, setQrExpired] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const { data: publicSettings } = useQuery({
@@ -174,18 +176,40 @@ export default function CheckoutClient() {
   };
 
   useEffect(() => {
-    if (!successOrder || paymentMethod !== "BANK" || paidConfirmed) return;
+    if (!successOrder || paymentMethod !== "BANK") {
+      setQrSecondsLeft(300);
+      setQrExpired(false);
+      return;
+    }
+    const expiresMs = (successOrder as { payment_expires_at?: string | null }).payment_expires_at
+      ? new Date((successOrder as { payment_expires_at?: string }).payment_expires_at!).getTime()
+      : Date.now() + 5 * 60 * 1000;
+    const syncRemaining = () => {
+      const remain = Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
+      setQrSecondsLeft(remain);
+      if (remain <= 0) setQrExpired(true);
+    };
+    syncRemaining();
+    const secTimer = setInterval(syncRemaining, 1000);
+    return () => clearInterval(secTimer);
+  }, [successOrder, paymentMethod]);
+
+  useEffect(() => {
+    if (!successOrder || paymentMethod !== "BANK" || paidConfirmed || qrExpired) return;
     const poll = async () => {
       try {
         const res = await api.get(`/api/payments/order/${successOrder.id}/status`);
         if (res.data?.data?.paid) {
           setPaidConfirmed(true);
+        } else if (res.data?.data?.expired || res.data?.data?.status === "cancelled") {
+          setQrExpired(true);
+          setQrSecondsLeft(0);
         }
       } catch {}
     };
     const timer = setInterval(poll, 4000);
     return () => clearInterval(timer);
-  }, [successOrder, paymentMethod, paidConfirmed]);
+  }, [successOrder, paymentMethod, paidConfirmed, qrExpired]);
 
   useEffect(() => {
     if (useAccountInfo && profile) {
@@ -870,8 +894,22 @@ export default function CheckoutClient() {
               </p>
             </div>
 
-            {isQrConfigured ? (
+            {qrExpired ? (
+              <div className="my-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center space-y-1.5">
+                <p className="text-sm font-bold text-rose-700">Đã hết thời gian thanh toán (5 phút)</p>
+                <p className="text-xs text-rose-600">
+                  Đơn hàng #{successOrder.id} đã được tự động hủy vì chưa nhận được chuyển khoản. Vui lòng đặt lại đơn mới nếu bạn vẫn muốn mua.
+                </p>
+              </div>
+            ) : isQrConfigured ? (
               <>
+                <div className="mt-3 flex items-center justify-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-800">
+                    Thời gian thanh toán còn lại:{" "}
+                    {String(Math.floor(qrSecondsLeft / 60)).padStart(2, "0")}:
+                    {String(qrSecondsLeft % 60).padStart(2, "0")}
+                  </span>
+                </div>
                 <div className="my-4 flex justify-center rounded-2xl border border-border bg-neutral-50 p-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
