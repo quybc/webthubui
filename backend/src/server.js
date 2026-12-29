@@ -638,10 +638,13 @@ const seedDefaultZaloBindings = async () => {
 };
 
 const start = async () => {
-  ensureDir(path.join(process.cwd(), env.uploadDir));
-  ensureDir(path.join(process.cwd(), env.uploadDir, "products"));
-  ensureDir(path.join(process.cwd(), env.uploadDir, "banners"));
-  ensureDir(path.join(process.cwd(), env.uploadDir, "documents"));
+  const uploadRoot = path.resolve(env.uploadDir);
+  ensureDir(uploadRoot);
+  ensureDir(path.join(uploadRoot, "products"));
+  ensureDir(path.join(uploadRoot, "banners"));
+  ensureDir(path.join(uploadRoot, "brands"));
+  ensureDir(path.join(uploadRoot, "documents"));
+  ensureDir(path.join(uploadRoot, "settings"));
 
   await sequelize.authenticate();
   // Pre-sync compatibility: add newly introduced columns on legacy tables

@@ -1,7 +1,7 @@
 const express = require("express");
 const path = require("path");
 const multer = require("multer");
-const env = require("../config/env");
+const { ensureUploadSubdir } = require("../utils/uploadDir");
 const productController = require("../controllers/product.controller");
 const { authenticate, optionalAuthenticate } = require("../middlewares/auth.middleware");
 const authorizePermissions = require("../middlewares/permission.middleware");
@@ -14,7 +14,7 @@ const ALLOWED_PRODUCT_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/we
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, path.join(env.uploadDir, "products"));
+    cb(null, ensureUploadSubdir("products"));
   },
   filename: (_req, file, cb) => {
     const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");

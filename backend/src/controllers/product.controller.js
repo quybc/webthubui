@@ -37,7 +37,7 @@ const getProductById = async (req, res, next) => {
 const createProduct = async (req, res, next) => {
   try {
     const images = (req.files || []).map((f) =>
-      `/${env.uploadDir}/products/${f.filename}`.replace(/\\/g, "/")
+      `/uploads/products/${f.filename}`.replace(/\\/g, "/")
     );
     const payload = { ...req.body, images };
     const product = await productService.createProduct(payload);
@@ -50,7 +50,7 @@ const createProduct = async (req, res, next) => {
 const updateProduct = async (req, res, next) => {
   try {
     const images = (req.files || []).map((f) =>
-      `/${env.uploadDir}/products/${f.filename}`.replace(/\\/g, "/")
+      `/uploads/products/${f.filename}`.replace(/\\/g, "/")
     );
     const payload = { ...req.body };
     if (images.length) payload.images = images;

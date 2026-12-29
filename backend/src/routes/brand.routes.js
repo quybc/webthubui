@@ -1,7 +1,7 @@
 const express = require("express");
 const path = require("path");
 const multer = require("multer");
-const env = require("../config/env");
+const { ensureUploadSubdir } = require("../utils/uploadDir");
 const brandController = require("../controllers/brand.controller");
 const { authenticate, optionalAuthenticate } = require("../middlewares/auth.middleware");
 const authorizePermissions = require("../middlewares/permission.middleware");
@@ -13,8 +13,7 @@ const router = express.Router();
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    // Lưu vào public/uploads/brands
-    cb(null, path.join(env.uploadDir, "brands"));
+    cb(null, ensureUploadSubdir("brands"));
   },
   filename: (req, file, cb) => {
     const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");

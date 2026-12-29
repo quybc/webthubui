@@ -1,7 +1,7 @@
 const express = require("express");
 const path = require("path");
 const multer = require("multer");
-const env = require("../config/env");
+const { ensureUploadSubdir } = require("../utils/uploadDir");
 const bannerController = require("../controllers/banner.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
 const authorizePermissions = require("../middlewares/permission.middleware");
@@ -25,7 +25,7 @@ const ALLOWED_MIME_TYPES = [
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, path.join(env.uploadDir, "banners"));
+    cb(null, ensureUploadSubdir("banners"));
   },
   filename: (req, file, cb) => {
     const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");

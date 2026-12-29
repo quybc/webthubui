@@ -3,7 +3,7 @@ const bcrypt = require("bcrypt");
 const { Op } = require("sequelize");
 const path = require("path");
 const multer = require("multer");
-const env = require("../config/env");
+const { ensureUploadSubdir } = require("../utils/uploadDir");
 const userController = require("../controllers/user.controller");
 const { OtpVerification, User, ZaloTriggerLog } = require("../models");
 const AppError = require("../utils/appError");
@@ -30,7 +30,7 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, path.join(env.uploadDir, "documents"));
+    cb(null, ensureUploadSubdir("documents"));
   },
   filename: (_req, file, cb) => {
     const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");

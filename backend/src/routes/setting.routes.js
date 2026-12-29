@@ -167,15 +167,11 @@ router.put(
   }
 );
 
-// Cấu hình Multer upload favicon
-const settingsUploadDir = path.join(env.uploadDir, "settings");
-if (!fs.existsSync(settingsUploadDir)) {
-  fs.mkdirSync(settingsUploadDir, { recursive: true });
-}
+const { ensureUploadSubdir } = require("../utils/uploadDir");
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, settingsUploadDir);
+    cb(null, ensureUploadSubdir("settings"));
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname);

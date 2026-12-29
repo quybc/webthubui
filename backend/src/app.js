@@ -40,7 +40,7 @@ app.use(async (req, res, next) => {
   });
 });
 
-app.use(`/${env.uploadDir}`, express.static(path.join(process.cwd(), env.uploadDir)));
+app.use("/uploads", express.static(path.resolve(env.uploadDir)));
 
 app.get("/health", (_req, res) => {
   res.json({ success: true, message: "success", data: { status: "ok" } });
