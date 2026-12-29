@@ -74,6 +74,41 @@ export default function ChatWidget() {
   const [isLoading, setIsLoading] = useState(false);
   const [faqs, setFaqs] = useState<FAQItem[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [mobileBoxStyle, setMobileBoxStyle] = useState<{ top: number; height: number } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || view !== "chat" || typeof window === "undefined") {
+      setMobileBoxStyle(null);
+      return;
+    }
+
+    const syncViewport = () => {
+      if (window.innerWidth >= 1024) {
+        setMobileBoxStyle(null);
+        return;
+      }
+      const vv = window.visualViewport;
+      const vh = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? vv.offsetTop : 0;
+      const keyboardOpen = vv ? vh < window.innerHeight - 100 : false;
+      const boxHeight = Math.max(260, Math.min(460, Math.floor(vh - (keyboardOpen ? 20 : 120))));
+      const top = keyboardOpen
+        ? Math.round(offsetTop + 10)
+        : Math.round(offsetTop + Math.max(12, vh - boxHeight - 92));
+      setMobileBoxStyle({ top, height: boxHeight });
+    };
+
+    syncViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", syncViewport);
+    vv?.addEventListener("scroll", syncViewport);
+    window.addEventListener("resize", syncViewport);
+    return () => {
+      vv?.removeEventListener("resize", syncViewport);
+      vv?.removeEventListener("scroll", syncViewport);
+      window.removeEventListener("resize", syncViewport);
+    };
+  }, [isOpen, view]);
 
   // Load FAQ Suggestions
   useEffect(() => {
@@ -334,7 +369,8 @@ export default function ChatWidget() {
         <div
           role="dialog"
           aria-label="Trợ lý ảo Shop Thu Bùi"
-          className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white lg:inset-auto lg:right-6 lg:bottom-24 lg:h-[520px] lg:max-h-[calc(100vh-8rem)] lg:w-[380px] lg:rounded-2xl lg:border lg:border-border lg:shadow-2xl"
+          style={mobileBoxStyle ? { top: `${mobileBoxStyle.top}px`, height: `${mobileBoxStyle.height}px` } : undefined}
+          className="fixed inset-x-3 z-50 mx-auto flex h-[450px] max-h-[calc(100dvh-7rem)] w-auto max-w-[380px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl lg:inset-x-auto lg:top-auto lg:right-6 lg:bottom-24 lg:h-[500px] lg:w-[380px]"
         >
           {/* Header */}
           <div className="flex items-center justify-between bg-primary p-4 text-white">
@@ -414,27 +450,33 @@ export default function ChatWidget() {
           )}
 
           {/* Input Gõ tin nhắn */}
-          <div className="border-t border-border bg-white p-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendMessage();
+            }}
+            className="shrink-0 border-t border-border bg-white p-2.5 sm:p-3"
+          >
             <div className="flex items-center gap-2 rounded-full border border-border bg-neutral-50 px-3 py-1.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary/10">
               <input
                 type="text"
+                enterKeyHint="send"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
                 placeholder="Nhập câu hỏi của bạn..."
                 disabled={isLoading}
-                className="w-full bg-transparent text-base lg:text-sm text-foreground outline-none placeholder:text-neutral-400 disabled:opacity-75"
+                className="min-w-0 flex-1 bg-transparent text-[16px] lg:text-sm text-foreground outline-none placeholder:text-neutral-400 disabled:opacity-75"
               />
               <button
-                type="button"
-                onClick={handleSendMessage}
+                type="submit"
                 disabled={isLoading || !inputValue.trim()}
-                className="flex items-center justify-center rounded-full p-1.5 text-primary transition hover:bg-neutral-100 disabled:opacity-50"
+                aria-label="Gửi tin nhắn"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-white transition hover:opacity-90 disabled:bg-neutral-200 disabled:text-neutral-400"
               >
-                <Send size={18} />
+                <Send size={15} />
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </>

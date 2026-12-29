@@ -14,6 +14,7 @@ export type ProductItem = {
   rating: number;
   sold: number;
   stock?: number;
+  wishlist_count?: number;
   brand: string;
   category: string;
 };

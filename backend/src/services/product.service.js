@@ -150,6 +150,7 @@ const toProductResponse = (product, requester) => {
     sold_quantity: product.sold_quantity !== undefined ? Number(product.sold_quantity) : 0,
     reserved_stock: product.reserved_stock !== undefined ? Number(product.reserved_stock) : 0,
     revenue: product.revenue !== undefined ? Number(product.revenue) : 0,
+    wishlist_count: product.wishlist_count !== undefined ? Number(product.wishlist_count) : 0,
   };
 };
 
@@ -219,14 +220,19 @@ const listProducts = async (query, requester) => {
   });
 
   const productIds = result.rows.map((p) => p.id);
-  const orderStats = await productRepository.getProductOrderStats(productIds);
+  const [orderStats, wishlistStats] = await Promise.all([
+    productRepository.getProductOrderStats(productIds),
+    productRepository.getProductWishlistCounts(productIds),
+  ]);
   const statsByProductId = new Map(orderStats.map((s) => [Number(s.product_id), s]));
+  const wishlistByProductId = new Map(wishlistStats.map((w) => [Number(w.product_id), Number(w.wishlist_count || 0)]));
 
   const items = result.rows.map((p) => {
     const stat = statsByProductId.get(p.id);
     p.sold_quantity = stat ? Number(stat.sold_quantity) : 0;
     p.reserved_stock = stat ? Number(stat.reserved_quantity) : 0;
     p.revenue = stat ? Number(stat.revenue) : 0;
+    p.wishlist_count = wishlistByProductId.get(p.id) || 0;
     return toProductResponse(p, requester);
   });
 

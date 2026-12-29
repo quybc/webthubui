@@ -12,6 +12,7 @@ import { getPublicSystemSettings } from "@/features/admin/api/admin.api";
 
 import { getAuthToken } from "@/lib/auth";
 import { useAuthStore } from "@/features/auth/store/use-auth-store";
+import { useWishlistIds } from "@/features/user/hooks/use-wishlist";
 
 export default function Header() {
   const { isLoggedIn, login } = useAuthStore();
@@ -31,6 +32,8 @@ export default function Header() {
     queryFn: getPublicSystemSettings,
     staleTime: 10 * 60 * 1000,
   });
+  const { data: wishlistIds } = useWishlistIds();
+  const wishlistCount = showLoggedIn && Array.isArray(wishlistIds) ? wishlistIds.length : 0;
   const showFreeshipBar = settings?.FREESHIP_ENABLED !== "false";
   const freeshipBarText =
     settings?.FREESHIP_TITLE || settings?.FREESHIP_SUBTITLE
@@ -77,10 +80,15 @@ export default function Header() {
         <div className="ml-auto flex items-center gap-2">
           <Link
             href={showLoggedIn ? "/account?tab=favorites" : "/login"}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-white text-foreground transition-colors hover:border-primary hover:text-primary"
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-white text-foreground transition-colors hover:border-primary hover:text-primary"
             aria-label="Sản phẩm yêu thích"
           >
             <Heart size={18} />
+            {wishlistCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white shadow-xs">
+                {wishlistCount > 99 ? "99+" : wishlistCount}
+              </span>
+            )}
           </Link>
           <CartIcon />
           <Link

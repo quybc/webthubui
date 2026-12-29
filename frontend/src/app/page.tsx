@@ -90,6 +90,7 @@ const mapApiProductToProductItem = (item: Record<string, unknown>): ProductItem 
     rating: 4.8,
     sold: Number(item.sold_quantity ?? 0),
     stock: Number(item.stock ?? 0),
+    wishlist_count: Number(item.wishlist_count ?? 0),
     brand: String(item.brand || "Thu Bùi"),
     category: String(categoryObj.name || "Mỹ phẩm"),
   };

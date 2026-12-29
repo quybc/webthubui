@@ -211,6 +211,21 @@ const getProductOrderStats = async (productIds) => {
   return results;
 };
 
+const getProductWishlistCounts = async (productIds) => {
+  if (!productIds || !productIds.length) return [];
+  const sequelize = require("../config/database");
+  return sequelize.query(
+    `SELECT product_id, COUNT(*)::integer as wishlist_count
+     FROM wishlists
+     WHERE product_id IN (:productIds)
+     GROUP BY product_id`,
+    {
+      replacements: { productIds },
+      type: sequelize.QueryTypes.SELECT,
+    }
+  );
+};
+
 const getProductStats = async () => {
   const totalProducts = await Product.count();
   const activeProducts = await Product.count({ where: { is_active: true } });
@@ -257,6 +272,7 @@ module.exports = {
   updateById,
   deleteById,
   getProductOrderStats,
+  getProductWishlistCounts,
   getProductStats,
   getLowStockProducts,
 };
