@@ -1,6 +1,9 @@
 export type CartItem = {
   id: number;
   product_id: number;
+  product_variant_id?: number | null;
+  sku?: string | null;
+  variant_options?: string[];
   name: string;
   brand: string;
   image: string | null;
@@ -28,6 +31,7 @@ export type CartData = {
 
 export type AddToCartPayload = {
   product_id: number;
+  product_variant_id?: number | null;
   quantity: number;
 };
 

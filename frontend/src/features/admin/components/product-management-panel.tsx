@@ -18,6 +18,12 @@ import {
   generateProductSeoAi,
 } from "../api/admin.api";
 import type { AdminProduct, AdminCategory, AdminBrand } from "../types/admin.types";
+import ProductVariantEditor, {
+  buildCartesianRows,
+  type ComboTierItem,
+  type VariantGroupItem,
+  type VariantMatrixRow,
+} from "./product-variant-editor";
 import {
   Package,
   PackageCheck,
@@ -200,9 +206,9 @@ export default function ProductManagementPanel({
   const [selectedProductIds, setSelectedProductIds] = useState<Set<number>>(new Set());
 
   // Variant manager local state
-  const [variantList, setVariantList] = useState<{ name: string; options: string[] }[]>([]);
-  const [newVariantName, setNewVariantName] = useState("");
-  const [newVariantVal, setNewVariantVal] = useState("");
+  const [variantList, setVariantList] = useState<VariantGroupItem[]>([]);
+  const [variantMatrixRows, setVariantMatrixRows] = useState<VariantMatrixRow[]>([]);
+  const [comboRules, setComboRules] = useState<ComboTierItem[]>([]);
 
   // Deletion Modal state
   const [deleteModal, setDeleteModal] = useState<{
@@ -278,12 +284,47 @@ export default function ProductManagementPanel({
           : values.price_retail;
       fd.set("price_wholesale", String(validWholesale));
 
-      // Append variants JSON string if configured
+      const resolveVariantImageRef = (previewUrl?: string | null) => {
+        if (!previewUrl) return null;
+        if (previewUrl.startsWith("blob:")) {
+          const idx = productPreview.indexOf(previewUrl);
+          if (idx < 0) return null;
+          const uploadIdx = idx - (productPreview.length - productImages.length);
+          return uploadIdx >= 0 ? uploadIdx : idx;
+        }
+        return previewUrl;
+      };
+
+      // Append variants JSON string + structured ProductVariant matrix if configured
       if (variantList.length > 0) {
-        fd.append("variants", JSON.stringify(variantList));
+        const serializedGroups = variantList.map((g, gIdx) => {
+          if (gIdx !== 0 || !g.images) return g;
+          const resolvedImages: Record<string, string | number> = {};
+          for (const [opt, url] of Object.entries(g.images)) {
+            const ref = resolveVariantImageRef(url);
+            if (ref !== null && ref !== "") resolvedImages[opt] = ref;
+          }
+          return { ...g, images: resolvedImages };
+        });
+        fd.append("variants", JSON.stringify(serializedGroups));
+        const serializedRows = variantMatrixRows.map((row) => {
+          const ref = resolveVariantImageRef(row.image_url);
+          return {
+            ...(row.id ? { id: row.id } : {}),
+            option_values: row.option_values,
+            retail_price: Number(row.retail_price || 0),
+            stock: Math.max(0, Math.floor(Number(row.stock || 0))),
+            sku: row.sku || "",
+            is_active: row.is_active !== false,
+            ...(typeof ref === "number" ? { image_index: ref } : ref ? { image_url: ref } : {}),
+          };
+        });
+        fd.append("product_variants", JSON.stringify(serializedRows));
       } else {
         fd.append("variants", "");
+        fd.append("product_variants", "[]");
       }
+      fd.append("combo_rules", JSON.stringify(comboRules));
 
       // Append files and cover index
       fd.append("cover_image_index", String(selectedCoverIndex));
@@ -605,6 +646,7 @@ export default function ProductManagementPanel({
   const watchDiscountPercent = productForm.watch("discountPercent") || 0;
   const watchApplyRetail = productForm.watch("applyForRetail");
   const watchApplyWholesale = productForm.watch("applyForWholesale");
+  const watchSku = productForm.watch("sku") || "SP";
 
   const previewRetailAfterDiscount = useMemo<number>(() => {
     const price = Number(watchRetailPrice || 0);
@@ -627,6 +669,8 @@ export default function ProductManagementPanel({
     setProductPreview([]);
     setSelectedCoverIndex(0);
     setVariantList([]);
+    setVariantMatrixRows([]);
+    setComboRules([]);
     setImageError("");
     productForm.reset({
       name: "",
@@ -656,14 +700,71 @@ export default function ProductManagementPanel({
     setImageError("");
 
     // Load variants if present in database
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+    const resolveFullImg = (val?: string | null) => {
+      const clean = String(val || "").trim();
+      if (!clean) return "";
+      if (/^https?:\/\//i.test(clean) || clean.startsWith("blob:")) return clean;
+      return `${apiBase}${clean.startsWith("/") ? "" : "/"}${clean}`;
+    };
+
+    let loadedGroups: VariantGroupItem[] = [];
     if (product.variants) {
       try {
-        setVariantList(JSON.parse(product.variants));
+        const parsedGroups = JSON.parse(product.variants) as VariantGroupItem[];
+        loadedGroups = Array.isArray(parsedGroups)
+          ? parsedGroups.map((g) => ({
+              ...g,
+              images: g.images
+                ? Object.fromEntries(
+                    Object.entries(g.images).map(([k, v]) => [k, resolveFullImg(String(v))]),
+                  )
+                : undefined,
+            }))
+          : [];
+        setVariantList(loadedGroups);
       } catch {
         setVariantList([]);
       }
     } else {
       setVariantList([]);
+    }
+
+    if (Array.isArray(product.product_variants) && product.product_variants.length > 0) {
+      setVariantMatrixRows(
+        product.product_variants.map((pv) => ({
+          id: pv.id,
+          option_values: Array.isArray(pv.option_values) ? pv.option_values : [],
+          retail_price: Number(pv.retail_price || 0),
+          stock: Number(pv.stock || 0),
+          sku: pv.sku || "",
+          image_url: pv.image_url ? resolveFullImg(pv.image_url) : null,
+          is_active: pv.is_active !== false,
+        })),
+      );
+    } else if (loadedGroups.length > 0) {
+      setVariantMatrixRows(
+        buildCartesianRows(
+          loadedGroups,
+          [],
+          product.sku || `SP-${product.id}`,
+          Number(product.price_retail ?? product.price ?? 0),
+        ),
+      );
+    } else {
+      setVariantMatrixRows([]);
+    }
+
+    if (Array.isArray(product.combo_rules)) {
+      setComboRules(
+        product.combo_rules.map((c) => ({
+          min_qty: Number(c.min_qty || 2),
+          discount_percent: Number(c.discount_percent || 10),
+          label: String(c.label || `Combo ${c.min_qty} giảm ${c.discount_percent}%`),
+        })),
+      );
+    } else {
+      setComboRules([]);
     }
 
     productForm.reset({
@@ -724,23 +825,7 @@ export default function ProductManagementPanel({
     }
   };
 
-  // Dynamic variants handlers
-  const addVariant = () => {
-    if (!newVariantName.trim() || !newVariantVal.trim()) return;
-    const options = newVariantVal
-      .split(",")
-      .map((o) => o.trim())
-      .filter(Boolean);
-    setVariantList([...variantList, { name: newVariantName.trim(), options }]);
-    setNewVariantName("");
-    setNewVariantVal("");
-  };
-
-  const removeVariant = (index: number) => {
-    const next = [...variantList];
-    next.splice(index, 1);
-    setVariantList(next);
-  };
+  // Sync total stock when variant matrix updates
 
   // Checkbox Selection Handlers
   const handleSelectAll = (checked: boolean) => {
@@ -1851,59 +1936,27 @@ export default function ProductManagementPanel({
                     </div>
                   </div>
 
-                  {/* GROUP 3: PRODUCT VARIANTS */}
-                  <div className="space-y-4">
-                    <h4 className="text-xs font-bold text-[#12372d] uppercase tracking-wider border-b border-slate-100 pb-1 flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4" />
-                      Phân loại & Biến thể sản phẩm
-                    </h4>
-
-                    {/* VARIANT INPUT ROW */}
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="col-span-1">
-                        <input
-                          placeholder="Tên nhóm (ví dụ: Màu)"
-                          value={newVariantName}
-                          onChange={(e) => setNewVariantName(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#12372d]"
-                        />
-                      </div>
-                      <div className="col-span-2 flex gap-2">
-                        <input
-                          placeholder="Các giá trị cách nhau bằng dấu phẩy (,)"
-                          value={newVariantVal}
-                          onChange={(e) => setNewVariantVal(e.target.value)}
-                          className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#12372d]"
-                        />
-                        <button
-                          type="button"
-                          onClick={addVariant}
-                          className="rounded-xl bg-slate-900 text-white font-bold text-xs px-4 py-2 hover:bg-slate-800"
-                        >
-                          Thêm
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* VARIANT LIST SHOW */}
-                    <div className="space-y-2">
-                      {variantList.map((v, i) => (
-                        <div key={i} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 bg-slate-50/50 text-xs">
-                          <div>
-                            <span className="font-bold text-slate-800">{v.name}: </span>
-                            <span className="text-slate-500">{v.options.join(", ")}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeVariant(i)}
-                            className="text-rose-600 hover:text-rose-800 font-bold"
-                          >
-                            Xóa
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  {/* GROUP 3: PRODUCT VARIANTS (SHOPEE-STYLE MATRIX) */}
+                  <ProductVariantEditor
+                    groups={variantList}
+                    onGroupsChange={setVariantList}
+                    rows={variantMatrixRows}
+                    onRowsChange={(nextRows) => {
+                      setVariantMatrixRows(nextRows);
+                      if (nextRows.length > 0) {
+                        const total = nextRows
+                          .filter((r) => r.is_active)
+                          .reduce((sum, r) => sum + Number(r.stock || 0), 0);
+                        productForm.setValue("stock", total);
+                      }
+                    }}
+                    comboRules={comboRules}
+                    onComboRulesChange={setComboRules}
+                    productImages={productPreview}
+                    baseSku={watchSku}
+                    baseRetailPrice={Number(watchRetailPrice || 0)}
+                    comboBasePrice={previewRetailAfterDiscount}
+                  />
 
                   {/* GROUP 4: IMAGE FILE UPLOADER */}
                   <div className="space-y-4">

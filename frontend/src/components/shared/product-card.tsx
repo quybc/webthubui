@@ -11,6 +11,7 @@ import type { ProductItem } from "@/features/product/types/product.types";
 import { useWishlistIds, useToggleWishlist } from "@/features/user/hooks/use-wishlist";
 import { getAuthToken } from "@/lib/auth";
 import { useRouter } from "next/navigation";
+import VariantPickerModal from "@/features/product/components/VariantPickerModal";
 
 type ProductCardProps = {
   product: ProductItem;
@@ -30,6 +31,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   const hasRealImage = !isPlaceholderPath(product.image) && !imgError;
   const [added, setAdded] = useState(false);
   const [cartError, setCartError] = useState("");
+  const [variantModalOpen, setVariantModalOpen] = useState(false);
   const isOutOfStock = product.stock !== undefined && Number(product.stock) <= 0;
   const { role, wholesaleApproved, isMounted } = useAuthInfo();
   const addToCartMutation = useAddToCart();
@@ -39,8 +41,6 @@ export default function ProductCard({ product }: ProductCardProps) {
   const router = useRouter();
 
   const isWishlisted = wishlistIds?.includes(product.id) || false;
-  const [wishlistDelta, setWishlistDelta] = useState(0);
-  const displayWishlistCount = Math.max(0, Number(product.wishlist_count ?? 0) + wishlistDelta);
 
   const handleToggleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -50,7 +50,6 @@ export default function ProductCard({ product }: ProductCardProps) {
       router.push("/login");
       return;
     }
-    setWishlistDelta((prev) => prev + (isWishlisted ? -1 : 1));
     toggleWishlistMutation.mutate(product.id);
   };
 
@@ -62,8 +61,16 @@ export default function ProductCard({ product }: ProductCardProps) {
   });
   const discountPercent = pricing.flashSalePercent;
 
+  const hasVariants =
+    (Array.isArray(product.variants) && product.variants.length > 0) ||
+    (Array.isArray(product.product_variants) && product.product_variants.some((v) => v.is_active));
+
   const handleAddToCart = () => {
     if (isOutOfStock) return;
+    if (hasVariants) {
+      setVariantModalOpen(true);
+      return;
+    }
     setCartError("");
     addToCartMutation.mutate(
       { product_id: product.id, quantity: 1 },
@@ -72,8 +79,9 @@ export default function ProductCard({ product }: ProductCardProps) {
           setAdded(true);
           setTimeout(() => setAdded(false), 2000);
         },
-        onError: (err: any) => {
-          const msg = err?.response?.data?.message || err?.message || "Không thể thêm vào giỏ";
+        onError: (err: unknown) => {
+          const e = err as { response?: { data?: { message?: string } }; message?: string };
+          const msg = e?.response?.data?.message || e?.message || "Không thể thêm vào giỏ";
           setCartError(msg);
           setTimeout(() => setCartError(""), 3500);
         },
@@ -103,20 +111,13 @@ export default function ProductCard({ product }: ProductCardProps) {
           type="button"
           onClick={handleToggleWishlist}
           disabled={toggleWishlistMutation.isPending}
-          className={`absolute right-2 top-2 z-10 flex h-7 items-center justify-center rounded-full bg-white/95 text-neutral-600 shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:text-red-500 active:scale-95 sm:h-8 ${
-            displayWishlistCount > 0 ? "gap-1 px-2" : "w-7 sm:w-8"
-          }`}
+          className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-neutral-600 shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:text-red-500 active:scale-95 sm:h-8 sm:w-8"
           title="Thêm vào mục yêu thích"
         >
           <Heart
             size={14}
             className={isWishlisted ? "fill-red-500 text-red-500" : "text-neutral-500"}
           />
-          {displayWishlistCount > 0 && (
-            <span className="text-[11px] font-bold tabular-nums text-neutral-700">
-              {displayWishlistCount}
-            </span>
-          )}
         </button>
 
         {hasRealImage ? (
@@ -198,6 +199,20 @@ export default function ProductCard({ product }: ProductCardProps) {
           </button>
         </div>
       </div>
+      <VariantPickerModal
+        open={variantModalOpen}
+        onClose={() => setVariantModalOpen(false)}
+        product={product}
+        baseFinalPrice={pricing.finalPrice}
+        baseOriginalPrice={pricing.basePrice}
+        isFlashSaleApplied={pricing.isFlashSaleApplied}
+        isWholesaleApproved={isMounted ? role === "wholesale_customer" && wholesaleApproved : false}
+        intent="cart"
+        onAddedSuccess={() => {
+          setAdded(true);
+          setTimeout(() => setAdded(false), 2000);
+        }}
+      />
     </article>
   );
 }

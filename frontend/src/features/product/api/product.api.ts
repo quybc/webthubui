@@ -39,6 +39,45 @@ export const mapApiProductToProductItem = (item: Record<string, unknown>): Produ
     : [];
   const categoryObj = (item.category || {}) as { name?: string };
 
+  let parsedVariants: ProductItem["variants"] = [];
+  if (typeof item.variants === "string" && item.variants.trim()) {
+    try {
+      const raw = JSON.parse(item.variants);
+      if (Array.isArray(raw)) {
+        parsedVariants = raw
+          .filter((g) => g && g.name && Array.isArray(g.options))
+          .map((g) => ({
+            name: String(g.name),
+            options: g.options.map((o: unknown) => String(o)),
+            ...(g.images && typeof g.images === "object"
+              ? {
+                  images: Object.fromEntries(
+                    Object.entries(g.images).map(([k, v]) => [k, resolveProductImageUrl(v)]),
+                  ),
+                }
+              : {}),
+          }));
+      }
+    } catch {
+      parsedVariants = [];
+    }
+  } else if (Array.isArray(item.variants)) {
+    parsedVariants = item.variants;
+  }
+
+  const productVariants: ProductItem["product_variants"] = Array.isArray(item.product_variants)
+    ? item.product_variants.map((pv: Record<string, unknown>) => ({
+        id: Number(pv.id || 0),
+        product_id: Number(pv.product_id || id),
+        sku: pv.sku ? String(pv.sku) : null,
+        option_values: Array.isArray(pv.option_values) ? pv.option_values.map(String) : [],
+        retail_price: Number(pv.retail_price || 0),
+        stock: Number(pv.stock || 0),
+        image_url: pv.image_url ? resolveProductImageUrl(pv.image_url) : null,
+        is_active: pv.is_active !== false,
+      }))
+    : [];
+
   return {
     id,
     slug: slug || `san-pham-${id}`,
@@ -61,6 +100,15 @@ export const mapApiProductToProductItem = (item: Record<string, unknown>): Produ
     brand: String(item.brand || "Thu Bùi"),
     category: String(categoryObj.name || "Mỹ phẩm"),
     images: imagesFromApi.length > 0 ? imagesFromApi : [coverImageFromApi || imageFromApi || "/file.svg"],
+    variants: parsedVariants,
+    combo_rules: Array.isArray(item.combo_rules)
+      ? item.combo_rules.map((c: Record<string, unknown>) => ({
+          min_qty: Number(c.min_qty || 2),
+          discount_percent: Number(c.discount_percent || 10),
+          label: String(c.label || `Combo ${c.min_qty} giảm ${c.discount_percent}%`),
+        }))
+      : [],
+    product_variants: productVariants,
   };
 };
 

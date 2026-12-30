@@ -92,11 +92,195 @@ const resolveFlashSalePrice = (basePrice, product, requester) => {
   return Math.max(0, Number(discounted.toFixed(2)));
 };
 
-const resolvePrice = (product, requester) => {
+const parseComboRules = (rawComboRules) => {
+  if (!rawComboRules) return [];
+  let list = [];
+  try {
+    list = typeof rawComboRules === "string" ? JSON.parse(rawComboRules) : rawComboRules;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((tier) => {
+      const min_qty = Math.max(2, Math.floor(Number(tier?.min_qty || 0)));
+      const discount_percent = Math.min(90, Math.max(1, Number(tier?.discount_percent || 0)));
+      if (!Number.isFinite(min_qty) || !Number.isFinite(discount_percent) || discount_percent <= 0) return null;
+      return {
+        min_qty,
+        discount_percent,
+        label: String(tier?.label || `Combo ${min_qty} giảm ${discount_percent}%`).slice(0, 80),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.min_qty - b.min_qty);
+};
+
+const resolveComboPrice = (unitPrice, product, requester, quantity = 1) => {
   const isWholesaleApproved =
     requester?.role === ROLES.WHOLESALE_CUSTOMER && requester?.wholesaleApproved;
-  const basePrice = isWholesaleApproved ? product.price_wholesale : product.price_retail;
-  return resolveFlashSalePrice(basePrice, product, requester);
+  if (isWholesaleApproved) return Number(unitPrice);
+  const qty = Math.max(1, Number(quantity || 1));
+  const tiers = parseComboRules(product?.combo_rules);
+  const matched = tiers.filter((t) => qty >= t.min_qty).pop();
+  if (!matched) return Number(unitPrice);
+  return Math.max(0, Math.round(Number(unitPrice) * (1 - matched.discount_percent / 100)));
+};
+
+const resolvePrice = (product, requester, variant = null, quantity = 1) => {
+  const isWholesaleApproved =
+    requester?.role === ROLES.WHOLESALE_CUSTOMER && requester?.wholesaleApproved;
+  const variantPrice = Number(variant?.retail_price || 0);
+  const basePrice =
+    !isWholesaleApproved && variant && variantPrice > 0
+      ? variantPrice
+      : isWholesaleApproved
+        ? product.price_wholesale
+        : product.price_retail;
+  const afterFlashSale = resolveFlashSalePrice(basePrice, product, requester);
+  return resolveComboPrice(afterFlashSale, product, requester, quantity);
+};
+
+const normalizeVariantImageRef = (ref, images = []) => {
+  if (ref === undefined || ref === null || ref === "") return null;
+  if (typeof ref === "number" && Number.isInteger(ref) && ref >= 0 && ref < images.length) {
+    return images[ref];
+  }
+  const str = String(ref).trim();
+  if (/^\d+$/.test(str)) {
+    const idx = Number(str);
+    if (idx >= 0 && idx < images.length) return images[idx];
+  }
+  const uploadIdx = str.indexOf("/uploads/");
+  if (uploadIdx >= 0) return str.slice(uploadIdx);
+  return str.startsWith("/") || /^https?:\/\//i.test(str) ? str : null;
+};
+
+const prepareVariantData = ({ rawVariants, rawProductVariants, images = [], fallbackPrice = 0 }) => {
+  let groups = [];
+  if (rawVariants) {
+    try {
+      const parsed = typeof rawVariants === "string" ? JSON.parse(rawVariants) : rawVariants;
+      if (Array.isArray(parsed)) groups = parsed;
+    } catch {
+      groups = [];
+    }
+  }
+
+  const normalizedGroups = groups
+    .filter((g) => g && String(g.name || "").trim() && Array.isArray(g.options) && g.options.length > 0)
+    .slice(0, 2)
+    .map((g) => {
+      const cleanOptions = Array.from(new Set(g.options.map((o) => String(o || "").trim()).filter(Boolean)));
+      const rawImages = g.images && typeof g.images === "object" ? g.images : {};
+      const resolvedImages = {};
+      for (const opt of cleanOptions) {
+        const resolved = normalizeVariantImageRef(rawImages[opt], images);
+        if (resolved) resolvedImages[opt] = resolved;
+      }
+      return {
+        name: String(g.name).trim(),
+        options: cleanOptions,
+        ...(Object.keys(resolvedImages).length ? { images: resolvedImages } : {}),
+      };
+    });
+
+  let rows = null;
+  if (rawProductVariants !== undefined) {
+    try {
+      const parsed = typeof rawProductVariants === "string" ? JSON.parse(rawProductVariants) : rawProductVariants;
+      if (Array.isArray(parsed)) {
+        const tier1Images = normalizedGroups[0]?.images || {};
+        rows = parsed
+          .map((item) => {
+            const optionValues = Array.isArray(item?.option_values)
+              ? item.option_values.map((v) => String(v || "").trim()).filter(Boolean)
+              : [];
+            if (!optionValues.length) return null;
+            const resolvedImage =
+              normalizeVariantImageRef(item?.image_index ?? item?.image_url, images) ||
+              tier1Images[optionValues[0]] ||
+              null;
+            const price = Number(item?.retail_price ?? fallbackPrice);
+            const stock = Math.max(0, Math.floor(Number(item?.stock ?? 0) || 0));
+            return {
+              id: item?.id ? Number(item.id) : null,
+              sku: item?.sku ? String(item.sku).trim().slice(0, 100) : null,
+              option_values: optionValues,
+              retail_price: Number.isFinite(price) && price >= 0 ? price : Number(fallbackPrice || 0),
+              stock,
+              image_url: resolvedImage,
+              is_active: item?.is_active !== false,
+            };
+          })
+          .filter(Boolean);
+      }
+    } catch {
+      rows = null;
+    }
+  }
+
+  return {
+    variantsJson: normalizedGroups.length ? JSON.stringify(normalizedGroups) : null,
+    variantRows: rows,
+  };
+};
+
+const syncProductVariants = async ({ productId, variantRows }) => {
+  if (!productId || !Array.isArray(variantRows)) return;
+  const { Op } = require("sequelize");
+  const { ProductVariant, OrderItem, CartItem } = require("../models");
+  const existing = await ProductVariant.findAll({ where: { product_id: productId } });
+  const existingById = new Map(existing.map((row) => [row.id, row]));
+  const existingByKey = new Map(existing.map((row) => [String(row.option_values || "[]"), row]));
+  const keptIds = new Set();
+
+  for (const row of variantRows) {
+    const serializedOptions = JSON.stringify(row.option_values);
+    const match = (row.id && existingById.get(row.id)) || existingByKey.get(serializedOptions) || null;
+    if (match) {
+      await match.update({
+        sku: row.sku,
+        option_values: serializedOptions,
+        retail_price: row.retail_price,
+        stock: row.stock,
+        image_url: row.image_url,
+        is_active: row.is_active,
+      });
+      keptIds.add(match.id);
+    } else {
+      const created = await ProductVariant.create({
+        product_id: productId,
+        sku: row.sku,
+        option_values: serializedOptions,
+        retail_price: row.retail_price,
+        stock: row.stock,
+        image_url: row.image_url,
+        is_active: row.is_active,
+      });
+      keptIds.add(created.id);
+    }
+  }
+
+  const removedIds = existing.filter((row) => !keptIds.has(row.id)).map((row) => row.id);
+  if (removedIds.length) {
+    const [orderRefs, cartRefs] = await Promise.all([
+      OrderItem.findAll({ where: { product_variant_id: { [Op.in]: removedIds } }, attributes: ["product_variant_id"] }),
+      CartItem.findAll({ where: { product_variant_id: { [Op.in]: removedIds } }, attributes: ["product_variant_id"] }),
+    ]);
+    const protectedIds = new Set([
+      ...orderRefs.map((r) => r.product_variant_id),
+      ...cartRefs.map((r) => r.product_variant_id),
+    ]);
+    const deletableIds = removedIds.filter((id) => !protectedIds.has(id));
+    const deactivateIds = removedIds.filter((id) => protectedIds.has(id));
+    if (deletableIds.length) {
+      await ProductVariant.destroy({ where: { id: { [Op.in]: deletableIds } } });
+    }
+    if (deactivateIds.length) {
+      await ProductVariant.update({ is_active: false, stock: 0 }, { where: { id: { [Op.in]: deactivateIds } } });
+    }
+  }
 };
 
 const toProductResponse = (product, requester) => {
@@ -113,6 +297,7 @@ const toProductResponse = (product, requester) => {
     slug: product.slug || toSlug(product.name),
     sku: product.sku || null,
     variants: product.variants || null,
+    combo_rules: parseComboRules(product.combo_rules),
     product_variants: Array.isArray(product.ProductVariants)
       ? product.ProductVariants.map((variant) => ({
           id: variant.id,
@@ -122,6 +307,7 @@ const toProductResponse = (product, requester) => {
           option_values: parseJsonArray(variant.option_values),
           retail_price: Number(variant.retail_price || 0),
           stock: Number(variant.stock || 0),
+          image_url: variant.image_url || null,
           is_active: Boolean(variant.is_active),
         }))
       : [],
@@ -340,12 +526,24 @@ const createProduct = async (payload) => {
     : null;
 
   const slug = toSlug(payload.name);
+  const { variantsJson, variantRows } = prepareVariantData({
+    rawVariants: payload.variants,
+    rawProductVariants: payload.product_variants,
+    images,
+    fallbackPrice: payload.price_retail,
+  });
+  const totalVariantStock = Array.isArray(variantRows) && variantRows.length
+    ? variantRows.filter((v) => v.is_active).reduce((sum, v) => sum + Number(v.stock || 0), 0)
+    : Number(payload.stock);
 
-  return productRepository.create({
+  const parsedComboRules = parseComboRules(payload.combo_rules);
+
+  const created = await productRepository.create({
     name: payload.name,
     slug,
     sku: payload.sku || null,
-    variants: payload.variants || null,
+    variants: variantsJson !== null ? variantsJson : (payload.variants || null),
+    combo_rules: parsedComboRules.length ? JSON.stringify(parsedComboRules) : null,
     description: payload.description || null,
     content: payload.content || null,
     original_price: payload.original_price,
@@ -355,7 +553,7 @@ const createProduct = async (payload) => {
     apply_for_wholesale: isFlashSale ? applyForWholesale : true,
     apply_for_retail: isFlashSale ? applyForRetail : true,
     flash_sale_percent: isFlashSale ? flashSalePercent : null,
-    stock: payload.stock,
+    stock: totalVariantStock,
     category_id: payload.category_id,
     brand_id: parseOptionalId(payload.brand_id),
     brand: payload.brand || null,
@@ -363,6 +561,12 @@ const createProduct = async (payload) => {
     cover_image: coverImage,
     is_active: payload.is_active ?? true,
   });
+
+  if (created?.id && Array.isArray(variantRows)) {
+    await syncProductVariants({ productId: created.id, variantRows });
+    return productRepository.findById(created.id);
+  }
+  return created;
 };
 
 const updateProduct = async (id, payload) => {
@@ -447,12 +651,31 @@ const updateProduct = async (id, payload) => {
 
   const nextName = payload?.name ?? existing.name;
   const nextSlug = payload?.name ? toSlug(payload.name) : existing.slug;
+  const hasVariantPayload = payload?.variants !== undefined || payload?.product_variants !== undefined;
+  const { variantsJson, variantRows } = hasVariantPayload
+    ? prepareVariantData({
+        rawVariants: payload?.variants !== undefined ? payload.variants : existing.variants,
+        rawProductVariants: payload?.product_variants,
+        images: nextImages,
+        fallbackPrice: nextRetailPrice,
+      })
+    : { variantsJson: existing.variants, variantRows: null };
+
+  const nextStock = Array.isArray(variantRows) && variantRows.length
+    ? variantRows.filter((v) => v.is_active).reduce((sum, v) => sum + Number(v.stock || 0), 0)
+    : (payload?.stock ?? existing.stock);
+
+  const nextComboRules =
+    payload?.combo_rules !== undefined
+      ? parseComboRules(payload.combo_rules)
+      : parseComboRules(existing.combo_rules);
 
   const updated = await productRepository.updateById(id, {
     name: nextName,
     slug: nextSlug,
     sku: payload?.sku !== undefined ? (payload.sku || null) : existing.sku,
-    variants: payload?.variants !== undefined ? (payload.variants || null) : existing.variants,
+    variants: payload?.variants !== undefined ? variantsJson : existing.variants,
+    combo_rules: payload?.combo_rules !== undefined ? (nextComboRules.length ? JSON.stringify(nextComboRules) : null) : existing.combo_rules,
     description: payload?.description ?? existing.description,
     content: payload?.content ?? existing.content,
     original_price: nextOriginalPrice,
@@ -462,7 +685,7 @@ const updateProduct = async (id, payload) => {
     apply_for_wholesale: nextFlashSale ? nextApplyForWholesale : true,
     apply_for_retail: nextFlashSale ? nextApplyForRetail : true,
     flash_sale_percent: nextFlashSale ? nextFlashSalePercent : null,
-    stock: payload?.stock ?? existing.stock,
+    stock: nextStock,
     category_id: payload?.category_id ?? existing.category_id,
     brand_id: payload?.brand_id !== undefined ? parseOptionalId(payload.brand_id) : existing.brand_id,
     brand: payload?.brand ?? existing.brand,
@@ -470,6 +693,11 @@ const updateProduct = async (id, payload) => {
     cover_image: nextCoverImage,
     is_active: payload?.is_active ?? existing.is_active,
   });
+
+  if (updated?.id && Array.isArray(variantRows)) {
+    await syncProductVariants({ productId: updated.id, variantRows });
+    return productRepository.findById(updated.id);
+  }
 
   return updated;
 };

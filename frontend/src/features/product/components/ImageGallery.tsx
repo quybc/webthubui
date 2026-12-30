@@ -8,6 +8,7 @@ type ImageGalleryProps = {
   images: string[];
   name: string;
   isOutOfStock?: boolean;
+  preferredImageUrl?: string | null;
 };
 
 const isPlaceholderPath = (src?: string | null) => {
@@ -15,12 +16,30 @@ const isPlaceholderPath = (src?: string | null) => {
   return !clean || clean === "/file.svg" || clean === "/globe.svg" || clean === "/window.svg";
 };
 
-export default function ImageGallery({ images, name, isOutOfStock = false }: ImageGalleryProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [failedMap, setFailedMap] = useState<Record<number, boolean>>({});
-  const realImages = (images || []).filter((img) => !isPlaceholderPath(img));
+export default function ImageGallery({
+  images,
+  name,
+  isOutOfStock = false,
+  preferredImageUrl = null,
+}: ImageGalleryProps) {
+  const [manualPick, setManualPick] = useState<{ index: number; preferredSnapshot: string | null } | null>(null);
+  const [failedMap, setFailedMap] = useState<Record<string, boolean>>({});
+  const realImages = Array.from(
+    new Set(
+      [...(images || []), ...(preferredImageUrl && !isPlaceholderPath(preferredImageUrl) ? [preferredImageUrl] : [])].filter(
+        (img) => !isPlaceholderPath(img),
+      ),
+    ),
+  );
+  const preferredIdx = preferredImageUrl ? realImages.indexOf(preferredImageUrl) : -1;
+  const activeIndex =
+    manualPick && manualPick.preferredSnapshot === (preferredImageUrl || null)
+      ? manualPick.index
+      : preferredIdx >= 0
+        ? preferredIdx
+        : 0;
   const currentImg = realImages[activeIndex];
-  const showReal = Boolean(currentImg) && !failedMap[activeIndex];
+  const showReal = Boolean(currentImg) && !failedMap[currentImg];
 
   return (
     <div className="space-y-3">
@@ -33,7 +52,7 @@ export default function ImageGallery({ images, name, isOutOfStock = false }: Ima
             fill
             sizes="(max-width: 1024px) 100vw, 50vw"
             className="object-cover transition-all duration-300"
-            onError={() => setFailedMap((prev) => ({ ...prev, [activeIndex]: true }))}
+            onError={() => setFailedMap((prev) => ({ ...prev, [currentImg]: true }))}
             priority
           />
         ) : (
@@ -61,7 +80,7 @@ export default function ImageGallery({ images, name, isOutOfStock = false }: Ima
             <button
               key={`${img}-${index}`}
               type="button"
-              onClick={() => setActiveIndex(index)}
+              onClick={() => setManualPick({ index, preferredSnapshot: preferredImageUrl || null })}
               className={`relative h-18 w-18 flex-shrink-0 cursor-pointer overflow-hidden rounded-xl border bg-[#f4f8f6] transition-all ${
                 index === activeIndex
                   ? "border-primary ring-2 ring-primary/20"

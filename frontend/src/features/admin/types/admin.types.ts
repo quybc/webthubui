@@ -15,6 +15,17 @@ export type AdminProduct = {
   name: string;
   sku: string | null;
   variants: string | null;
+  combo_rules?: Array<{ min_qty: number; discount_percent: number; label?: string }>;
+  product_variants?: Array<{
+    id: number;
+    product_id: number;
+    sku: string | null;
+    option_values: string[];
+    retail_price: number;
+    stock: number;
+    image_url?: string | null;
+    is_active: boolean;
+  }>;
   description: string | null;
   content?: string | null;
   brand?: string | null;

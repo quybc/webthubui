@@ -67,6 +67,11 @@ export default function CartItemRow({ item }: CartItemRowProps) {
         <div className="flex items-start justify-between gap-2 md:block md:min-w-0">
           <div className="min-w-0 space-y-0.5">
             <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">{itemName}</p>
+            {Array.isArray(item.variant_options) && item.variant_options.length > 0 ? (
+              <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                Phân loại: {item.variant_options.join(", ")}
+              </span>
+            ) : null}
             {itemBrand ? <p className="text-xs text-neutral-400">{itemBrand}</p> : null}
             {item.is_flash_sale && item.flash_sale_percent ? (
               <span className="inline-block rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600">

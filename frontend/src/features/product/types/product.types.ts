@@ -1,3 +1,20 @@
+export type ProductVariantGroup = {
+  name: string;
+  options: string[];
+  images?: Record<string, string>;
+};
+
+export type ProductVariantItem = {
+  id: number;
+  product_id: number;
+  sku: string | null;
+  option_values: string[];
+  retail_price: number;
+  stock: number;
+  image_url: string | null;
+  is_active: boolean;
+};
+
 export type ProductItem = {
   id: number;
   slug: string;
@@ -20,6 +37,9 @@ export type ProductItem = {
   brand: string;
   category: string;
   images?: string[];
+  variants?: ProductVariantGroup[];
+  combo_rules?: Array<{ min_qty: number; discount_percent: number; label: string }>;
+  product_variants?: ProductVariantItem[];
 };
 
 export type ProductListResult = {

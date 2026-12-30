@@ -9,6 +9,7 @@ const Product = sequelize.define(
     slug: { type: DataTypes.STRING(255), allowNull: true },
     sku: { type: DataTypes.STRING(100), allowNull: true },
     variants: { type: DataTypes.TEXT, allowNull: true },
+    combo_rules: { type: DataTypes.TEXT, allowNull: true },
     description: { type: DataTypes.TEXT, allowNull: true },
     content: { type: DataTypes.TEXT, allowNull: true },
     original_price: { type: DataTypes.DECIMAL(12, 2), allowNull: true },

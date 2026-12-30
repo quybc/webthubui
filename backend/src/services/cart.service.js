@@ -2,42 +2,22 @@ const cartRepository = require("../repositories/cart.repository");
 const productRepository = require("../repositories/product.repository");
 const AppError = require("../utils/appError");
 const { ROLES } = require("../utils/constants");
-
-/**
- * Tính giá đúng cho sản phẩm dựa trên role của requester (sỉ/lẻ + flash sale).
- * @param {object} product - Bản ghi Product từ DB
- * @param {object} requester - { role, wholesaleApproved }
- */
-const resolveItemPrice = (product, requester) => {
-  const isWholesale =
-    requester?.role === ROLES.WHOLESALE_CUSTOMER && Boolean(requester?.wholesaleApproved);
-  const basePrice = isWholesale
-    ? Number(product.price_wholesale)
-    : Number(product.price_retail);
-
-  const isFlashSale = Boolean(product.is_flash_sale);
-  const percent = Number(product.flash_sale_percent || 0);
-  const applyForWholesale = product.apply_for_wholesale !== false;
-  const applyForRetail = product.apply_for_retail !== false;
-  const targetMatched = isWholesale ? applyForWholesale : applyForRetail;
-
-  if (isFlashSale && percent > 0 && targetMatched) {
-    return Math.max(0, Math.round(basePrice * (1 - percent / 100)));
-  }
-  return basePrice;
-};
+const { resolvePrice } = require("./product.service");
 
 /**
  * Chuyển dữ liệu CartItem từ DB sang shape trả về API.
  */
 const toCartItemResponse = (cartItem, requester) => {
   const product = cartItem.Product;
-  const itemPrice = resolveItemPrice(product, requester);
+  const variant = cartItem.ProductVariant || null;
   const quantity = cartItem.quantity;
+  const itemPrice = resolvePrice(product, requester, variant, quantity);
 
   const isWholesale =
     requester?.role === ROLES.WHOLESALE_CUSTOMER && Boolean(requester?.wholesaleApproved);
-  const priceRetail = Number(product.price_retail);
+  const priceRetail = variant && Number(variant.retail_price) > 0
+    ? Number(variant.retail_price)
+    : Number(product.price_retail);
   const priceWholesale = Number(product.price_wholesale);
 
   return {
@@ -45,10 +25,10 @@ const toCartItemResponse = (cartItem, requester) => {
     product_id: product.id,
     product_variant_id: cartItem.product_variant_id || null,
     name: product.name,
-    sku: cartItem.ProductVariant?.sku || product.sku || null,
-    variant_options: cartItem.ProductVariant ? parseJson(cartItem.ProductVariant.option_values, []) : [],
+    sku: variant?.sku || product.sku || null,
+    variant_options: variant ? parseJson(variant.option_values, []) : [],
     brand: product.brand || "",
-    image: product.cover_image || null,
+    image: variant?.image_url || product.cover_image || null,
     price_retail: priceRetail,
     price_wholesale: priceWholesale,
     item_price: itemPrice,
@@ -59,7 +39,7 @@ const toCartItemResponse = (cartItem, requester) => {
     quantity,
     subtotal: itemPrice * quantity,
     is_wholesale_price: isWholesale,
-    stock: cartItem.ProductVariant ? Number(cartItem.ProductVariant.stock || 0) : Number(product.stock || 0),
+    stock: variant ? Number(variant.stock || 0) : Number(product.stock || 0),
     category: product.Category
       ? { id: product.Category.id, name: product.Category.name }
       : null,
@@ -105,10 +85,17 @@ const addToCart = async (userId, productId, quantity, requester, productVariantI
     throw new AppError("Sản phẩm không tồn tại hoặc đã ngừng bán", 404);
   }
   let variant = null;
+  const { ProductVariant } = require("../models");
   if (productVariantId) {
-    const { ProductVariant } = require("../models");
     variant = await ProductVariant.findOne({ where: { id: Number(productVariantId), product_id: product.id } });
     if (!variant || !variant.is_active) throw new AppError("Biến thể sản phẩm không tồn tại hoặc đã ngừng bán", 404);
+  } else {
+    const activeVariantCount = await ProductVariant.count({
+      where: { product_id: product.id, is_active: true },
+    });
+    if (activeVariantCount > 0) {
+      throw new AppError("Vui lòng chọn đầy đủ phân loại sản phẩm (Màu sắc, Size...)", 400);
+    }
   }
   const availableStock = variant ? Number(variant.stock || 0) : Number(product.stock || 0);
 

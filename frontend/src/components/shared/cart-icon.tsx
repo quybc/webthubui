@@ -162,6 +162,11 @@ export default function CartIcon() {
                             <p className="line-clamp-2 text-sm font-bold leading-snug text-foreground">
                               {item.name || "Sản phẩm"}
                             </p>
+                            {Array.isArray(item.variant_options) && item.variant_options.length > 0 ? (
+                              <span className="mt-1 inline-block rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#1f6a52]">
+                                Phân loại: {item.variant_options.join(", ")}
+                              </span>
+                            ) : null}
                             <p className="mt-1 text-base font-extrabold text-primary">
                               {formatVND(price)}
                             </p>

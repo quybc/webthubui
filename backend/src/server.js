@@ -144,6 +144,13 @@ const ensureProductsSchemaCompatibility = async () => {
     });
   }
 
+  if (!columns.combo_rules) {
+    await qi.addColumn("products", "combo_rules", {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    });
+  }
+
   if (!columns.is_flash_sale) {
     await qi.addColumn("products", "is_flash_sale", {
       type: DataTypes.BOOLEAN,
@@ -492,11 +499,16 @@ const ensureProductVariantsSchemaCompatibility = async () => {
       option_values: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
       retail_price: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
       stock: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      image_url: { type: DataTypes.STRING(255), allowNull: true },
       is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       last_synced_at: { type: DataTypes.DATE, allowNull: true },
       created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
       updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal("CURRENT_TIMESTAMP") },
     }).catch(() => {});
+    const cols = await qi.describeTable("product_variants");
+    if (!cols.image_url) {
+      await qi.addColumn("product_variants", "image_url", { type: DataTypes.STRING(255), allowNull: true });
+    }
   } catch (_err) {}
 };
 

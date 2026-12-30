@@ -49,18 +49,25 @@ export const useAddToCart = () => {
       } else {
         // Guest Cart: Lưu tạm vào localStorage
         const localCartStr = localStorage.getItem("guest_cart") || "[]";
-        let items: { product_id: number; quantity: number }[] = [];
+        let items: { product_id: number; product_variant_id?: number | null; quantity: number }[] = [];
         try {
           items = JSON.parse(localCartStr);
           if (!Array.isArray(items)) items = [];
         } catch {
           items = [];
         }
-        const exist = items.find((i) => i.product_id === payload.product_id);
+        const targetVariantId = payload.product_variant_id ?? null;
+        const exist = items.find(
+          (i) => i.product_id === payload.product_id && (i.product_variant_id ?? null) === targetVariantId,
+        );
         if (exist) {
           exist.quantity += payload.quantity;
         } else {
-          items.push({ product_id: payload.product_id, quantity: payload.quantity });
+          items.push({
+            product_id: payload.product_id,
+            ...(targetVariantId ? { product_variant_id: targetVariantId } : {}),
+            quantity: payload.quantity,
+          });
         }
         localStorage.setItem("guest_cart", JSON.stringify(items));
         

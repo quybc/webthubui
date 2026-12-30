@@ -11,6 +11,7 @@ const ProductVariant = sequelize.define(
     option_values: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
     retail_price: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     stock: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    image_url: { type: DataTypes.STRING(255), allowNull: true },
     is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     last_synced_at: { type: DataTypes.DATE, allowNull: true },
   },

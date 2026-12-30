@@ -7,6 +7,7 @@ import ProductGrid from "@/components/shared/product-grid";
 import type { ProductItem } from "@/lib/mock-data";
 import type { BannerItem } from "@/features/admin/types/admin.types";
 import { categories, products, reviews } from "@/lib/mock-data";
+import { mapApiProductToProductItem } from "@/features/product/api/product.api";
 import { generateMetadata } from "@/seo/generate-metadata";
 import { listPublicBanners } from "@/features/admin/api/admin.api";
 import { getCategoryTree } from "@/features/category/api/category.api";
@@ -45,61 +46,10 @@ const quickSearch = [
 
 const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
 
-const resolveProductImageUrl = (value: unknown) => {
-  const raw = String(value || "").trim();
-  if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const normalized = raw.replace(/\\/g, "/");
-  if (normalized.startsWith("/")) return `${apiBaseUrl}${normalized}`;
-  return `${apiBaseUrl}/${normalized}`;
-};
-
-const mapApiProductToProductItem = (item: Record<string, unknown>): ProductItem => {
-  const id = Number(item.id || 0);
-  const name = String(item.name || "Sản phẩm");
-  const slug = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-  const priceRetail = Number(item.price_retail ?? item.price ?? 0);
-  const priceWholesale = Number(item.price_wholesale ?? priceRetail);
-  const baseRetailPrice = Number(item.base_price || priceRetail);
-  const finalPrice = Number(item.price || baseRetailPrice);
-  const imageFromApi = Array.isArray(item.images) ? resolveProductImageUrl(item.images[0]) : "";
-  const coverImageFromApi = resolveProductImageUrl(item.cover_image);
-  const categoryObj = (item.category || {}) as { name?: string };
-  return {
-    id,
-    slug: slug || `san-pham-${id}`,
-    name,
-    image: coverImageFromApi || imageFromApi || "/file.svg",
-    price: baseRetailPrice,
-    price_retail: priceRetail,
-    price_wholesale: priceWholesale,
-    is_flash_sale: Boolean(item.is_flash_sale),
-    flash_sale_percent: Number(item.flash_sale_percent || 0),
-    apply_for_wholesale: item.apply_for_wholesale !== undefined ? Boolean(item.apply_for_wholesale) : true,
-    apply_for_retail: item.apply_for_retail !== undefined ? Boolean(item.apply_for_retail) : true,
-    salePrice: finalPrice < baseRetailPrice ? finalPrice : undefined,
-    rating: 4.8,
-    sold: Number(item.sold_quantity ?? 0),
-    stock: Number(item.stock ?? 0),
-    wishlist_count: Number(item.wishlist_count ?? 0),
-    brand: String(item.brand || "Thu Bùi"),
-    category: String(categoryObj.name || "Mỹ phẩm"),
-  };
-};
-
 const fetchHomepageProducts = async (): Promise<ProductItem[]> => {
   try {
     const res = await fetch(`${apiBaseUrl}/api/products?page=1&limit=40`, {
-      next: { revalidate: 60 },
+      cache: "no-store",
     });
     if (!res.ok) return [];
     const payload = (await res.json()) as {

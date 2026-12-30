@@ -1,6 +1,5 @@
 import { generateMetadata } from "@/seo/generate-metadata";
 import { cookies } from "next/headers";
-import Image from "next/image";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import ProductSlider from "@/components/shared/product-slider";
 import {
@@ -8,8 +7,7 @@ import {
   listPublicProducts,
 } from "@/features/product/api/product.api";
 import { resolveProductPrice } from "@/lib/product-pricing";
-import ImageGallery from "@/features/product/components/ImageGallery";
-import AddToCartActions from "@/features/cart/components/AddToCartActions";
+import ProductDetailInteractive from "@/features/product/components/ProductDetailInteractive";
 
 export const metadata = generateMetadata({
   title: "Chi tiết sản phẩm | SHOP THU BÙI",
@@ -46,12 +44,9 @@ export default async function ProductDetailPage({
     role,
     wholesaleApproved,
   });
-  const displayPrice = pricing.finalPrice.toLocaleString("vi-VN") + "đ";
-  const originalPrice = pricing.basePrice.toLocaleString("vi-VN") + "đ";
-  const isOutOfStock = product.stock !== undefined && Number(product.stock) <= 0;
 
   return (
-    <main className="container-shop space-y-6 py-6">
+    <main className="container-shop space-y-6 py-6 pb-24 lg:pb-6">
       <Breadcrumb
         items={[
           { label: "Trang chủ", href: "/" },
@@ -59,47 +54,13 @@ export default async function ProductDetailPage({
           { label: product.name },
         ]}
       />
-      <section className="grid gap-6 rounded-2xl bg-white p-5 sm:p-6 shadow-sm lg:grid-cols-[1.05fr_1fr]">
-        <ImageGallery images={product.images || []} name={product.name} isOutOfStock={isOutOfStock} />
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <h1 className="text-2xl sm:text-[30px] font-bold leading-tight text-foreground">{product.name}</h1>
-            <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-500">
-              <span>Thương hiệu: {product.brand}</span>
-              <span className="h-1 w-1 rounded-full bg-neutral-300" />
-              <span>⭐ {product.rating}/5</span>
-              <span className="h-1 w-1 rounded-full bg-neutral-300" />
-              {isOutOfStock ? (
-                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700">
-                  Hết hàng
-                </span>
-              ) : product.stock !== undefined ? (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[#1f6a52]">
-                  Còn {product.stock} sản phẩm
-                </span>
-              ) : (
-                <span>Đã bán {product.sold}</span>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-3xl font-bold text-primary">{displayPrice}</span>
-            {pricing.isFlashSaleApplied ? (
-              <span className="text-lg text-neutral-400 line-through">{originalPrice}</span>
-            ) : null}
-          </div>
-          <p className="text-sm leading-6 text-neutral-600">
-            {product.description || "Sản phẩm chính hãng, phù hợp nhu cầu chăm sóc cá nhân và tiện ích gia đình."}
-          </p>
-          <AddToCartActions productId={product.id} stock={product.stock} />
-          <div className="rounded-lg border border-border bg-neutral-50 p-4 text-sm text-neutral-600">
-            <p className="font-semibold text-foreground">Thông số</p>
-            <p>Thương hiệu: {product.brand}</p>
-            <p>Danh mục: {product.category}</p>
-            <p>Cam kết chính hãng và đổi trả theo chính sách shop.</p>
-          </div>
-        </div>
-      </section>
+      <ProductDetailInteractive
+        product={product}
+        baseFinalPrice={pricing.finalPrice}
+        baseOriginalPrice={pricing.basePrice}
+        isFlashSaleApplied={pricing.isFlashSaleApplied}
+        isWholesaleApproved={role === "wholesale_customer" && wholesaleApproved}
+      />
       <section className="space-y-4 rounded-lg bg-white p-6 shadow-sm">
         <div className="flex items-center gap-3 border-b border-border pb-3">
           <h2 className="section-title">Mô tả sản phẩm</h2>
