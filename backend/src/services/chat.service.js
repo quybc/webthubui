@@ -2,6 +2,7 @@ const { GoogleGenAI } = require("@google/genai");
 const AppError = require("../utils/appError");
 const { FAQ, SystemSetting, Product, Category, Brand } = require("../models");
 const securityService = require("./security.service");
+const { recordSystemError } = require("./errorLog.service");
 
 const DEFAULT_ZALO_URL = "https://zalo.me/3940307219464861732";
 const DEFAULT_FB_URL = "https://www.facebook.com/shopthubui123?locale=vi_VN";
@@ -252,6 +253,15 @@ const processMessage = async (message) => {
     });
   } catch (error) {
     console.error("Chatbot AI Error:", error);
+    recordSystemError({
+      source: "chatbot_ai",
+      severity: "warning",
+      route: "/api/chat",
+      method: "POST",
+      statusCode: error?.statusCode || 500,
+      errorCode: error?.code || "CHATBOT_AI_ERROR",
+      message: error?.message || "Chatbot AI connection failed",
+    });
     throw new AppError("Không thể kết nối với trí tuệ nhân tạo lúc này. Vui lòng thử lại.", 500);
   }
 };

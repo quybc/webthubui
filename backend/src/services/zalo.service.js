@@ -4,6 +4,7 @@ const zaloTriggerLogRepository = require("../repositories/zaloTriggerLog.reposit
 const zaloCampaignRunRepository = require("../repositories/zaloCampaignRun.repository");
 const { normalizeVietnamesePhone } = require("../utils/phone");
 const securityService = require("./security.service");
+const { recordSystemError } = require("./errorLog.service");
 
 /**
  * Zalo Integration Service
@@ -505,42 +506,66 @@ class ZaloService {
 
     // Refresh if expired or expiring within 5 minutes
     if (Date.now() + 5 * 60 * 1000 > expiresAt) {
-      console.log("[ZALO] Access token expired or near expiry. Refreshing...");
-      try {
-        const response = await fetch("https://oauth.zaloapp.com/v4/oa/access_token", {
-          method: "POST",
-          headers: {
-            "secret_key": appSecret,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            refresh_token: refreshToken,
-            app_id: appId,
-            grant_type: "refresh_token",
-          }).toString(),
-        });
+      if (!this._refreshPromise) {
+        console.log("[ZALO] Access token expired or near expiry. Refreshing...");
+        this._refreshPromise = (async () => {
+          try {
+            const response = await fetch("https://oauth.zaloapp.com/v4/oa/access_token", {
+              method: "POST",
+              headers: {
+                "secret_key": appSecret,
+                "Content-Type": "application/x-www-form-urlencoded",
+              },
+              body: new URLSearchParams({
+                refresh_token: refreshToken,
+                app_id: appId,
+                grant_type: "refresh_token",
+              }).toString(),
+            });
 
-        const data = await response.json();
-        if (data.error) {
-          console.error("[ZALO] Error refreshing token:", data);
-          throw new Error(data.error_description || data.message || "Failed to refresh Zalo access token");
-        }
+            const data = await response.json();
+            if (data.error) {
+              console.error("[ZALO] Error refreshing token:", data);
+              throw new Error(data.error_description || data.message || "Failed to refresh Zalo access token");
+            }
 
-        const newAccessToken = data.access_token;
-        const newRefreshToken = data.refresh_token;
-        const newExpiresIn = Number(data.expires_in || 90000); // typically 25 hours
-        const newExpiresAt = Date.now() + (newExpiresIn - 300) * 1000; // 5 mins buffer
+            const newAccessToken = data.access_token;
+            const newRefreshToken = data.refresh_token;
+            const newExpiresIn = Number(data.expires_in || 90000); // typically 25 hours
+            const newExpiresAt = Date.now() + (newExpiresIn - 300) * 1000; // 5 mins buffer
 
-        await this.saveConfigKey("ZALO_ACCESS_TOKEN", newAccessToken);
-        await this.saveConfigKey("ZALO_REFRESH_TOKEN", newRefreshToken);
-        await this.saveConfigKey("ZALO_TOKEN_EXPIRES_AT", String(newExpiresAt));
+            await this.saveConfigKey("ZALO_ACCESS_TOKEN", newAccessToken);
+            await this.saveConfigKey("ZALO_REFRESH_TOKEN", newRefreshToken);
+            await this.saveConfigKey("ZALO_TOKEN_EXPIRES_AT", String(newExpiresAt));
 
-        console.log("[ZALO] Token refreshed successfully.");
-        config.ZALO_ACCESS_TOKEN = newAccessToken;
-        config.ZALO_REFRESH_TOKEN = newRefreshToken;
-        config.ZALO_TOKEN_EXPIRES_AT = String(newExpiresAt);
-      } catch (err) {
-        console.error("[ZALO] Token refresh request failed:", err);
+            console.log("[ZALO] Token refreshed successfully.");
+            return {
+              accessToken: newAccessToken,
+              refreshToken: newRefreshToken,
+              expiresAt: String(newExpiresAt),
+            };
+          } catch (err) {
+            console.error("[ZALO] Token refresh request failed:", err);
+            await recordSystemError({
+              source: "zalo_token",
+              severity: "critical",
+              route: "oauth.zaloapp.com/v4/oa/access_token",
+              method: "POST",
+              errorCode: "ZALO_REFRESH_FAILED",
+              message: err?.message || "Failed to refresh Zalo access token",
+            });
+            return null;
+          } finally {
+            this._refreshPromise = null;
+          }
+        })();
+      }
+
+      const refreshed = await this._refreshPromise;
+      if (refreshed) {
+        config.ZALO_ACCESS_TOKEN = refreshed.accessToken;
+        config.ZALO_REFRESH_TOKEN = refreshed.refreshToken;
+        config.ZALO_TOKEN_EXPIRES_AT = refreshed.expiresAt;
       }
     }
 

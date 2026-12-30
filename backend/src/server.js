@@ -254,6 +254,21 @@ const ensureOrdersSchemaCompatibility = async () => {
     });
   }
 
+  if (!columns.shipping_discount_id) {
+    await qi.addColumn("orders", "shipping_discount_id", {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    });
+  }
+
+  if (!columns.shipping_discount_amount) {
+    await qi.addColumn("orders", "shipping_discount_amount", {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 0,
+    });
+  }
+
   if (!columns.shipping_fee) {
     await qi.addColumn("orders", "shipping_fee", {
       type: DataTypes.DECIMAL(12, 2),
@@ -779,6 +794,9 @@ const start = async () => {
   setInterval(() => {
     orderService.cancelExpiredBankOrders().catch(() => {});
   }, 30 * 1000).unref();
+
+  const aiMonitorService = require("./services/aiMonitor.service");
+  aiMonitorService.startScheduler();
 
   app.listen(env.port, () => {
     process.stdout.write(`Server running on port ${env.port}\n`);

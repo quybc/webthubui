@@ -31,6 +31,9 @@ const ZaloTriggerLog = require("./zaloTriggerLog.model");
 const SecurityEvent = require("./securityEvent.model");
 const SecurityFinding = require("./securityFinding.model");
 const SecurityRateLimitState = require("./securityRateLimitState.model");
+const SystemErrorLog = require("./systemErrorLog.model");
+const AiApprovalProposal = require("./aiApprovalProposal.model");
+const DailyReportLog = require("./dailyReportLog.model");
 
 Role.hasMany(User, { foreignKey: "role_id" });
 User.belongsTo(Role, { foreignKey: "role_id" });
@@ -146,6 +149,9 @@ module.exports = {
   SecurityEvent,
   SecurityFinding,
   SecurityRateLimitState,
+  SystemErrorLog,
+  AiApprovalProposal,
+  DailyReportLog,
 };
 
 

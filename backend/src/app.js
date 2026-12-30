@@ -19,6 +19,7 @@ const wishlistRoutes = require("./routes/wishlist.routes");
 const addressRoutes = require("./routes/address.routes");
 const paymentRoutes = require("./routes/payment.routes");
 const securityRoutes = require("./routes/security.routes");
+const zaloBotRoutes = require("./routes/zaloBot.routes");
 
 const errorMiddleware = require("./middlewares/error.middleware");
 const securityService = require("./services/security.service");
@@ -66,6 +67,7 @@ app.use("/api", settingRoutes);
 app.use("/api", wishlistRoutes);
 app.use("/api", addressRoutes);
 app.use("/api", paymentRoutes);
+app.use("/api", zaloBotRoutes);
 
 app.use(errorMiddleware);
 

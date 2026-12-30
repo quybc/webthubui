@@ -951,3 +951,149 @@ export const updateSecurityFinding = async (
   const res = await api.patch<ApiResponse<SecurityFinding>>(`/api/admin/security/findings/${id}`, payload);
   return unwrap(res.data);
 };
+
+export type ZaloBotConfig = {
+  enabled: boolean;
+  mode: "polling" | "webhook";
+  adminChatIds: string[];
+  adminChatIdsRaw: string;
+  dailyReportEnabled: boolean;
+  dailyReportTime: string;
+  realtimeAlertEnabled: boolean;
+  lastDailyReportDate: string;
+  lastAlertAt: string;
+  bot_token_set: boolean;
+  bot_token_masked: string;
+  webhook_secret_set: boolean;
+  webhook_secret_masked: string;
+};
+
+export type AiApprovalProposalItem = {
+  id: number;
+  report_date: string;
+  category: "marketing" | "system";
+  title: string;
+  summary: string;
+  action_type: string;
+  action_payload: string;
+  risk_level: "low" | "medium" | "high";
+  status: "pending" | "approved" | "rejected" | "executed" | "failed" | "expired";
+  decision_source: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  executed_at: string | null;
+  execution_result: string | null;
+  expires_at: string;
+  createdAt: string;
+};
+
+export type DailyReportLogItem = {
+  id: number;
+  report_date: string;
+  trigger_type: string;
+  ai_provider: string | null;
+  summary_text: string;
+  delivery_status: string;
+  delivery_error: string | null;
+  sent_at: string | null;
+  createdAt: string;
+};
+
+export type SystemErrorLogItem = {
+  id: number;
+  source: string;
+  severity: string;
+  route: string | null;
+  method: string | null;
+  status_code: number | null;
+  error_code: string | null;
+  message: string;
+  occurred_at: string;
+};
+
+export const getZaloBotConfig = async (): Promise<ZaloBotConfig> => {
+  const res = await api.get<ApiResponse<ZaloBotConfig>>("/api/admin/zalo-bot/config");
+  return unwrap(res.data);
+};
+
+export const updateZaloBotConfig = async (payload: {
+  bot_token?: string;
+  webhook_secret?: string;
+  enabled?: boolean;
+  mode?: "polling" | "webhook";
+  admin_chat_ids?: string;
+  daily_report_enabled?: boolean;
+  daily_report_time?: string;
+  realtime_alert_enabled?: boolean;
+}): Promise<ZaloBotConfig> => {
+  const res = await api.put<ApiResponse<ZaloBotConfig>>("/api/admin/zalo-bot/config", payload);
+  return unwrap(res.data);
+};
+
+export const testZaloBotConnection = async (payload?: { send_test_message?: boolean; chat_id?: string }) => {
+  const res = await api.post<ApiResponse<{ bot: Record<string, unknown>; test_send: unknown }>>(
+    "/api/admin/zalo-bot/test",
+    payload || {}
+  );
+  return unwrap(res.data);
+};
+
+export const detectZaloBotChats = async () => {
+  const res = await api.post<
+    ApiResponse<{
+      chats: Array<{
+        chat_id: string;
+        chat_type: string;
+        from_id: string;
+        display_name: string;
+        last_text: string;
+      }>;
+    }>
+  >("/api/admin/zalo-bot/detect-chats");
+  return unwrap(res.data);
+};
+
+export const syncZaloBotWebhook = async (payload: {
+  action: "set" | "delete";
+  url?: string;
+  secret_token?: string;
+}) => {
+  const res = await api.post<ApiResponse<Record<string, unknown>>>("/api/admin/zalo-bot/webhook/sync", payload);
+  return unwrap(res.data);
+};
+
+export const getZaloBotOverview = async () => {
+  const res = await api.get<
+    ApiResponse<{
+      proposals: AiApprovalProposalItem[];
+      reports: DailyReportLogItem[];
+      errors: SystemErrorLogItem[];
+    }>
+  >("/api/admin/zalo-bot/overview");
+  return unwrap(res.data);
+};
+
+export const runZaloBotDailyReport = async (payload?: { send_to_bot?: boolean }) => {
+  const res = await api.post<
+    ApiResponse<{
+      report_id: number;
+      delivery_status: string;
+      delivery_error: string | null;
+      proposals_count: number;
+      formatted_message: string;
+    }>
+  >("/api/admin/zalo-bot/run-report", payload || { send_to_bot: true });
+  return unwrap(res.data);
+};
+
+export const approveAiProposal = async (id: number) => {
+  const res = await api.post<ApiResponse<{ message?: string }>>(`/api/admin/zalo-bot/proposals/${id}/approve`);
+  return unwrap(res.data);
+};
+
+export const rejectAiProposal = async (id: number) => {
+  const res = await api.post<ApiResponse<{ proposal: AiApprovalProposalItem }>>(
+    `/api/admin/zalo-bot/proposals/${id}/reject`
+  );
+  return unwrap(res.data);
+};

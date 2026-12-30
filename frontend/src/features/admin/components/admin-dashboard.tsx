@@ -42,6 +42,7 @@ import PromotionManagement from "../../promotion/components/promotion-management
 import StaffManagementPanel from "./staff-management-panel";
 import WholesaleVerificationPanel from "./wholesale-verification-panel";
 import SecurityCenterPanel from "./security-center-panel";
+import ZaloBotManagerPanel from "./zalo-bot-manager-panel";
 import { clearAuthSession, getAuthPermissions, getIsSuperAdmin } from "@/lib/auth";
 import { ADMIN_PERMISSIONS, hasAdminPermission } from "../admin-permissions";
 import type { AdminCategory, AdminProduct } from "../types/admin.types";
@@ -240,7 +241,7 @@ export default function AdminDashboard() {
   }, [isDarkMode]);
 
   const [activeMenu, setActiveMenu] = useState<
-    "overview" | "categories" | "products" | "orders" | "users" | "loyalty" | "staff" | "shipping" | "settings" | "faqs" | "payment" | "brands" | "promotions" | "wholesale_verification" | "security"
+    "overview" | "categories" | "products" | "orders" | "users" | "loyalty" | "staff" | "shipping" | "settings" | "faqs" | "payment" | "zalo_bot" | "brands" | "promotions" | "wholesale_verification" | "security"
   >(
     "overview",
   );
@@ -934,6 +935,12 @@ export default function AdminDashboard() {
             isActive: activeMenu === "settings" && settingsTab === "zalo",
           },
           {
+            id: "zalo_bot",
+            label: "Quản lý Bot Zalo & AI",
+            action: () => setActiveMenu("zalo_bot"),
+            isActive: activeMenu === "zalo_bot",
+          },
+          {
             id: "chatbot",
             label: "Kịch bản Chatbot FAQ",
             action: () => setActiveMenu("faqs"),
@@ -976,7 +983,7 @@ export default function AdminDashboard() {
       ...(canReviewWholesale ? ["wholesale_verify"] : []),
       ...(canManagePromotions ? ["promotions"] : []),
       ...(canManageBanners ? ["banners"] : []),
-      ...(canManageIntegrations ? ["reviews", "zalo"] : []),
+      ...(canManageIntegrations ? ["reviews", "zalo", "zalo_bot"] : []),
       ...(canManageSettings || canManageIntegrations ? ["payment_qr"] : []),
       ...(canManageFaqs || canManageChatbot ? ["chatbot"] : []),
       ...(canManageSettings ? ["general_notifications", "email_smtp", "theme_favicon", "footer_config", "shipping_config", "about_page"] : []),
@@ -1044,6 +1051,7 @@ export default function AdminDashboard() {
       (activeMenu === "security" && canViewSecurity) ||
       (activeMenu === "faqs" && (canManageFaqs || canManageChatbot)) ||
       (activeMenu === "payment" && (canManageSettings || canManageIntegrations)) ||
+      (activeMenu === "zalo_bot" && canManageIntegrations) ||
       (activeMenu === "settings" && hasSettingsAccess);
 
     if (allowed) return;
@@ -2119,6 +2127,10 @@ export default function AdminDashboard() {
 
           {activeMenu === "payment" && (canManageSettings || canManageIntegrations) ? (
             <PaymentSettingsPanel />
+          ) : null}
+
+          {activeMenu === "zalo_bot" && canManageIntegrations ? (
+            <ZaloBotManagerPanel />
           ) : null}
 
           {activeMenu === "faqs" && (canManageFaqs || canManageChatbot) ? (

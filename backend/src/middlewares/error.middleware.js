@@ -1,4 +1,5 @@
 const { sendError } = require("../utils/response");
+const { recordSystemError } = require("../services/errorLog.service");
 
 const errorMiddleware = (err, req, res, next) => {
   console.error("=== BACKEND ERROR ===", err);
@@ -8,6 +9,19 @@ const errorMiddleware = (err, req, res, next) => {
 
   const statusCode = err?.statusCode || 500;
   const message = err?.message || "Internal Server Error";
+
+  if (statusCode >= 500) {
+    recordSystemError({
+      source: "api",
+      severity: "error",
+      route: req?.originalUrl || req?.url || null,
+      method: req?.method || null,
+      statusCode,
+      errorCode: err?.code || null,
+      message,
+      metadata: { request_id: req?.requestId || null },
+    });
+  }
 
   return sendError(res, message, statusCode, {
     code: err?.code,

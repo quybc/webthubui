@@ -191,6 +191,12 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
             menuKey: "zalo",
           },
           {
+            id: "zalo_bot",
+            label: "Quản lý Bot Zalo & AI",
+            href: "/quan-li-thu-bui-shop?menu=zalo_bot",
+            menuKey: "zalo_bot",
+          },
+          {
             id: "chatbot",
             label: "Kịch bản Chatbot FAQ",
             href: "/quan-li-thu-bui-shop?menu=faqs",
@@ -233,7 +239,7 @@ export default function AdminSidebar({ activeId, onSelectMenu }: AdminSidebarPro
       ...(canReviewWholesale ? ["wholesale_verify"] : []),
       ...(canManagePromotions ? ["promotions"] : []),
       ...(canManageBanners ? ["banners"] : []),
-      ...(canManageIntegrations ? ["reviews", "zalo"] : []),
+      ...(canManageIntegrations ? ["reviews", "zalo", "zalo_bot"] : []),
       ...(canManageSettings || canManageIntegrations ? ["payment_qr"] : []),
       ...(canManageFaqs || canManageChatbot ? ["chatbot"] : []),
       ...(canManageSettings ? ["general_notifications", "email_smtp", "theme_favicon", "footer_config", "shipping_config", "about_page"] : []),
