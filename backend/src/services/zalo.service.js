@@ -1050,6 +1050,14 @@ class ZaloService {
       return this.normalizeTemplateList(data);
     } catch (error) {
       console.error("[ZALO] Failed to fetch templates:", error);
+      await recordSystemError({
+        source: "zalo_token",
+        severity: "critical",
+        route: "business.openapi.zalo.me/template/all",
+        method: "GET",
+        errorCode: "ZALO_TOKEN_INVALID",
+        message: error?.message || "Zalo Access Token invalid",
+      });
       throw error;
     }
   }

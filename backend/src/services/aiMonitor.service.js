@@ -149,6 +149,7 @@ class AiMonitorService {
     const hasAccessToken = Boolean(zaloConfig.ZALO_ACCESS_TOKEN);
     const hasRefreshToken = Boolean(zaloConfig.ZALO_REFRESH_TOKEN);
     let zaloTokenStatus = "missing";
+    let zaloTokenError = null;
     let hoursLeft = null;
     if (hasAccessToken) {
       if (!expiresAtMs) {
@@ -159,6 +160,22 @@ class AiMonitorService {
         else if (hoursLeft < 12) zaloTokenStatus = "expiring_soon";
         else zaloTokenStatus = "ok";
       }
+      try {
+        await zaloService.getTemplates();
+      } catch (err) {
+        zaloTokenStatus = "invalid";
+        zaloTokenError = err?.message || "Access token invalid";
+      }
+    }
+
+    const latestErrorsList = await SystemErrorLog.findAll({
+      where: { occurred_at: { [Op.gte]: last24h } },
+      order: [["occurred_at", "DESC"]],
+      limit: 30,
+    });
+    const refreshedErrorBySource = {};
+    for (const err of latestErrorsList) {
+      refreshedErrorBySource[err.source] = (refreshedErrorBySource[err.source] || 0) + 1;
     }
 
     return {
@@ -179,9 +196,9 @@ class AiMonitorService {
         dormantCustomerCount,
       },
       system: {
-        errorCount24h: recentErrors.length,
-        errorBySource,
-        latestErrors: recentErrors.slice(0, 4).map((e) => ({
+        errorCount24h: latestErrorsList.length,
+        errorBySource: refreshedErrorBySource,
+        latestErrors: latestErrorsList.slice(0, 5).map((e) => ({
           source: e.source,
           severity: e.severity,
           route: e.route,
@@ -190,6 +207,7 @@ class AiMonitorService {
         znsStats,
         zaloToken: {
           status: zaloTokenStatus,
+          errorMessage: zaloTokenError,
           hoursLeft,
           hasRefreshToken,
           mode: zaloConfig.ZALO_MODE_DEVELOPMENT === "false" ? "production" : "development",
@@ -203,7 +221,7 @@ class AiMonitorService {
     const proposals = [];
     const { zaloToken, znsStats } = snapshot.system;
 
-    if ((zaloToken.status === "expired" || zaloToken.status === "expiring_soon") && zaloToken.hasRefreshToken) {
+    if (["expired", "expiring_soon", "invalid"].includes(zaloToken.status) && zaloToken.hasRefreshToken) {
       proposals.push({
         category: "system",
         title: "Làm mới Zalo OA Access Token ngay",
@@ -352,6 +370,7 @@ class AiMonitorService {
       ok: `Còn hạn (${snapshot.system.zaloToken.hoursLeft}h)`,
       expiring_soon: `Sắp hết hạn (${snapshot.system.zaloToken.hoursLeft}h)`,
       expired: "ĐÃ HẾT HẠN",
+      invalid: `KHÔNG HỢP LỆ / HẾT HẠN (${snapshot.system.zaloToken.errorMessage || "Access token invalid"})`,
       missing: "Chưa cấu hình",
       unknown_expiry: "Chưa rõ hạn",
     };

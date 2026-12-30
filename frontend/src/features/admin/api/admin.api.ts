@@ -993,6 +993,7 @@ export type DailyReportLogItem = {
   trigger_type: string;
   ai_provider: string | null;
   summary_text: string;
+  metrics_snapshot?: string;
   delivery_status: string;
   delivery_error: string | null;
   sent_at: string | null;

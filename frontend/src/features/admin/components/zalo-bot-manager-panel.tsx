@@ -72,6 +72,8 @@ export default function ZaloBotManagerPanel() {
   const [realtimeAlertEnabledDraft, setRealtimeAlertEnabledDraft] = useState<boolean | null>(null);
   const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
   const webhookUrl = `${apiBase}/api/zalo-bot/webhook`;
+  const [newChatIdInput, setNewChatIdInput] = useState("");
+  const [expandedReportId, setExpandedReportId] = useState<number | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [detectedChats, setDetectedChats] = useState<
@@ -196,14 +198,21 @@ export default function ZaloBotManagerPanel() {
   const errors = overviewQuery.data?.errors || [];
   const pendingCount = proposals.filter((p) => p.status === "pending").length;
 
+  const adminChatIdList = adminChatIds
+    .split(/[\s,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   const appendChatId = (chatId: string) => {
-    const existing = adminChatIds
-      .split(/[\s,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!existing.includes(chatId)) {
-      setAdminChatIdsDraft([...existing, chatId].join(","));
+    const clean = chatId.trim();
+    if (!clean) return;
+    if (!adminChatIdList.includes(clean)) {
+      setAdminChatIdsDraft([...adminChatIdList, clean].join(","));
     }
+  };
+
+  const removeChatId = (chatId: string) => {
+    setAdminChatIdsDraft(adminChatIdList.filter((id) => id !== chatId).join(","));
   };
 
   return (
@@ -437,10 +446,10 @@ export default function ZaloBotManagerPanel() {
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 className="text-sm font-bold text-slate-800">2. Quyền Admin nhận báo cáo & Lịch chạy hằng ngày</h3>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-bold text-slate-700">
-                  Chat ID / User ID Admin được phép duyệt (phân cách dấu phẩy)
+                  Danh sách Admin được phép ra lệnh ({adminChatIdList.length} người)
                 </label>
                 <button
                   type="button"
@@ -452,15 +461,60 @@ export default function ZaloBotManagerPanel() {
                   {detectChatsMutation.isPending ? "Đang quét..." : "Quét lấy Chat ID mới nhắn"}
                 </button>
               </div>
-              <input
-                type="text"
-                value={adminChatIds}
-                onChange={(e) => setAdminChatIdsDraft(e.target.value)}
-                placeholder="VD: 1234567890123456789"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-              />
-              <p className="mt-1 text-[11px] text-slate-500">
-                Mẹo: Mở Zalo nhắn cho <b>Bot ThuBui wwb</b> chữ <b>hi</b> rồi bấm nút &quot;Quét lấy Chat ID mới nhắn&quot; ở trên để lấy ID tự động.
+
+              {adminChatIdList.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {adminChatIdList.map((id, idx) => (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs font-semibold text-[#1f6a52]"
+                    >
+                      <span>Admin #{idx + 1}:</span>
+                      <code className="font-mono text-[11px]">{id}</code>
+                      <button
+                        type="button"
+                        onClick={() => removeChatId(id)}
+                        className="ml-0.5 rounded px-1 text-rose-500 hover:bg-rose-100 hover:text-rose-700"
+                        title="Xóa người này"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-amber-700">Chưa có Admin nào được thêm.</p>
+              )}
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newChatIdInput}
+                  onChange={(e) => setNewChatIdInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      appendChatId(newChatIdInput);
+                      setNewChatIdInput("");
+                    }
+                  }}
+                  placeholder="Nhập thêm Chat ID / User ID người khác rồi bấm + Thêm"
+                  className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    appendChatId(newChatIdInput);
+                    setNewChatIdInput("");
+                  }}
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  + Thêm người
+                </button>
+              </div>
+
+              <p className="text-[11px] text-slate-500">
+                Mẹo: Mỗi người mở Zalo nhắn cho <b>Bot ThuBui wwb</b> chữ <b>hi</b> rồi bấm &quot;Quét lấy Chat ID mới nhắn&quot; để thêm nhiều người cùng nhận báo cáo và ra lệnh, sau đó bấm <b>Lưu cấu hình</b>.
               </p>
 
               {detectedChats.length > 0 && (
@@ -477,7 +531,7 @@ export default function ZaloBotManagerPanel() {
                         onClick={() => appendChatId(c.chat_id)}
                         className="rounded-md bg-[#1f6a52] px-2.5 py-1 text-[11px] font-bold text-white"
                       >
-                        Chọn làm Admin
+                        + Thêm Admin này
                       </button>
                     </div>
                   ))}
@@ -520,12 +574,50 @@ export default function ZaloBotManagerPanel() {
               Ghi nhận & ưu tiên cảnh báo lỗi token / AI nghiêm trọng
             </label>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
-              <div className="font-bold text-slate-800">Các lệnh bạn có thể nhắn trực tiếp cho Bot trên Zalo:</div>
-              <div>• <b>BAOCAO</b> — Tạo và gửi báo cáo lỗi + đề xuất marketing ngay</div>
-              <div>• <b>CHODUYET</b> — Xem danh sách đề xuất đang chờ duyệt</div>
-              <div>• <b>LOI</b> — Xem 5 lỗi hệ thống gần nhất trong 24h</div>
-              <div>• <b>DUYET 12</b> hoặc <b>TUCHOI 12</b> — Duyệt hoặc từ chối đề xuất số #12</div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+              <div className="text-xs font-bold text-slate-800">Thao tác lệnh nhanh (bấm trực tiếp hoặc nhắn trên Zalo):</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => runReportMutation.mutate(true)}
+                  disabled={runReportMutation.isPending}
+                  className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-left text-xs hover:bg-emerald-50 disabled:opacity-60"
+                >
+                  <div className="font-bold text-[#1f6a52]">BAOCAO</div>
+                  <div className="text-[11px] text-slate-500">Tạo &amp; gửi báo cáo về Bot</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("approvals")}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:bg-slate-100"
+                >
+                  <div className="font-bold text-slate-800">CHODUYET ({pendingCount})</div>
+                  <div className="text-[11px] text-slate-500">Xem đề xuất AI chờ duyệt</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await refreshAll();
+                    setActiveTab("reports");
+                  }}
+                  className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-left text-xs hover:bg-rose-50"
+                >
+                  <div className="font-bold text-rose-700">LOI ({errors.length})</div>
+                  <div className="text-[11px] text-slate-500">Kiểm tra lỗi &amp; Zalo Token</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => testMutation.mutate(true)}
+                  disabled={testMutation.isPending}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:bg-slate-100 disabled:opacity-60"
+                >
+                  <div className="font-bold text-slate-800">HELP / TEST</div>
+                  <div className="text-[11px] text-slate-500">Gửi tin kiểm tra qua Bot</div>
+                </button>
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Trên Zalo bạn cũng có thể nhắn: <b>DUYET &lt;mã&gt;</b> hoặc <b>TUCHOI &lt;mã&gt;</b> (VD: DUYET 12).
+              </div>
             </div>
           </div>
         </div>
@@ -604,18 +696,93 @@ export default function ZaloBotManagerPanel() {
             {!reports.length ? (
               <p className="text-xs text-slate-500">Chưa có báo cáo nào được tạo.</p>
             ) : (
-              reports.map((r) => (
-                <div key={r.id} className="rounded-xl border border-slate-200 p-3 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between font-bold text-slate-800">
-                    <span>Báo cáo #{r.id} — {r.report_date} ({r.trigger_type})</span>
-                    <span className="text-[#1f6a52]">{r.delivery_status}</span>
+              reports.map((r) => {
+                let snap: {
+                  orders?: { newCount?: number; revenue24h?: number };
+                  system?: {
+                    errorCount24h?: number;
+                    zaloToken?: { status?: string; errorMessage?: string | null };
+                  };
+                } = {};
+                try {
+                  snap = r.metrics_snapshot ? JSON.parse(r.metrics_snapshot) : {};
+                } catch {
+                  snap = {};
+                }
+                const tokenStatus = snap.system?.zaloToken?.status || "unknown";
+                const tokenBad = ["expired", "invalid", "missing"].includes(tokenStatus);
+                const isExpanded = expandedReportId === r.id;
+
+                return (
+                  <div key={r.id} className="rounded-xl border border-slate-200 p-3.5 text-xs space-y-2.5 bg-slate-50/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-800">
+                        Báo cáo #{r.id} — {r.report_date}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {r.trigger_type}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            r.delivery_status === "sent"
+                              ? "bg-emerald-100 text-[#1f6a52]"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {r.delivery_status === "sent" ? "Đã gửi Bot" : r.delivery_status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <div className="rounded-lg border border-slate-200 bg-white p-2">
+                        <div className="text-[10px] text-slate-400">Đơn mới (24h)</div>
+                        <div className="text-sm font-bold text-slate-800">{snap.orders?.newCount ?? 0}</div>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white p-2">
+                        <div className="text-[10px] text-slate-400">Doanh thu</div>
+                        <div className="text-sm font-bold text-[#1f6a52]">
+                          {Math.round(Number(snap.orders?.revenue24h || 0)).toLocaleString("vi-VN")}đ
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white p-2">
+                        <div className="text-[10px] text-slate-400">Lỗi hệ thống</div>
+                        <div className={`text-sm font-bold ${(snap.system?.errorCount24h || 0) > 0 ? "text-rose-600" : "text-slate-800"}`}>
+                          {snap.system?.errorCount24h ?? 0}
+                        </div>
+                      </div>
+                      <div className={`rounded-lg border p-2 ${tokenBad ? "border-rose-200 bg-rose-50" : "border-emerald-200 bg-emerald-50/50"}`}>
+                        <div className="text-[10px] text-slate-500">Zalo ZNS Token</div>
+                        <div className={`text-xs font-bold ${tokenBad ? "text-rose-700" : "text-[#1f6a52]"}`}>
+                          {tokenStatus === "invalid"
+                            ? "Hết hạn / Lỗi"
+                            : tokenStatus === "expired"
+                              ? "Đã hết hạn"
+                              : tokenStatus === "ok"
+                                ? "Còn hạn"
+                                : tokenStatus}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setExpandedReportId(isExpanded ? null : r.id)}
+                      className="text-[11px] font-bold text-[#1f6a52] hover:underline"
+                    >
+                      {isExpanded ? "Thu gọn nội dung tin nhắn" : "Xem chi tiết nội dung đã gửi Bot"}
+                    </button>
+
+                    {isExpanded && (
+                      <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-3 font-sans text-[11px] leading-relaxed text-slate-700">
+                        {r.summary_text}
+                      </pre>
+                    )}
+                    {r.delivery_error && <div className="text-[11px] text-rose-600">Ghi chú gửi: {r.delivery_error}</div>}
                   </div>
-                  <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-2.5 font-sans text-[11px] text-slate-700">
-                    {r.summary_text}
-                  </pre>
-                  {r.delivery_error && <div className="text-[11px] text-rose-600">Ghi chú gửi: {r.delivery_error}</div>}
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -627,19 +794,22 @@ export default function ZaloBotManagerPanel() {
             {!errors.length ? (
               <p className="text-xs text-slate-500">Chưa ghi nhận lỗi hệ thống nào.</p>
             ) : (
-              <div className="space-y-2 max-h-[520px] overflow-y-auto">
+              <div className="space-y-2 max-h-[560px] overflow-y-auto">
                 {errors.map((e) => (
-                  <div key={e.id} className="rounded-xl border border-slate-200 p-3 text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1 font-bold text-slate-800">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-                        [{e.source}] {e.route || "-"}
+                  <div key={e.id} className="rounded-xl border border-rose-100 bg-rose-50/30 p-3 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                        <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
+                        <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] uppercase text-rose-700">
+                          {e.source}
+                        </span>
+                        <span className="truncate">{e.route || "-"}</span>
                       </span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="shrink-0 text-[11px] text-slate-400">
                         {new Date(e.occurred_at).toLocaleString("vi-VN")}
                       </span>
                     </div>
-                    <div className="text-slate-600">{e.message}</div>
+                    <div className="text-slate-700 font-medium">{e.message}</div>
                   </div>
                 ))}
               </div>
