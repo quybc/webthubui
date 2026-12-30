@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import AccountActivationForm from "@/features/auth/components/account-activation-form";
 import { generateMetadata } from "@/seo/generate-metadata";
@@ -26,7 +27,9 @@ export default function ActivateAccountPage() {
             <li>• Nhận thông báo Zalo và khuyến mãi phù hợp hơn</li>
           </ul>
         </div>
-        <AccountActivationForm />
+        <Suspense fallback={null}>
+          <AccountActivationForm />
+        </Suspense>
       </section>
     </main>
   );
