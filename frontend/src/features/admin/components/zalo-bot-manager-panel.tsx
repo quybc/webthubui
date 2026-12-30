@@ -52,6 +52,11 @@ const STATUS_LABEL: Record<string, string> = {
   expired: "Hết hạn 24h",
 };
 
+const getApiErrorMessage = (err: unknown, fallback: string) => {
+  const e = err as { response?: { data?: { message?: string } }; message?: string };
+  return e?.response?.data?.message || e?.message || fallback;
+};
+
 export default function ZaloBotManagerPanel() {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<"config" | "approvals" | "reports">("config");
@@ -122,8 +127,8 @@ export default function ZaloBotManagerPanel() {
       setFeedback({ type: "ok", text: "Đã lưu cấu hình Bot Zalo & lịch báo cáo." });
       await refreshAll();
     },
-    onError: (err: Error) => {
-      setFeedback({ type: "err", text: err.message || "Không lưu được cấu hình Bot." });
+    onError: (err: unknown) => {
+      setFeedback({ type: "err", text: getApiErrorMessage(err, "Không lưu được cấu hình Bot.") });
     },
   });
 
@@ -138,7 +143,7 @@ export default function ZaloBotManagerPanel() {
           : `Kết nối thành công tới ${botName}!`,
       });
     },
-    onError: (err: Error) => setFeedback({ type: "err", text: err.message }),
+    onError: (err: unknown) => setFeedback({ type: "err", text: getApiErrorMessage(err, "Kết nối Zalo Bot thất bại.") }),
   });
 
   const detectChatsMutation = useMutation({
@@ -152,7 +157,7 @@ export default function ZaloBotManagerPanel() {
           : "Chưa thấy tin nhắn mới. Hãy mở Zalo nhắn cho Bot ThuBui wwb 1 tin (VD: hi) rồi bấm quét lại.",
       });
     },
-    onError: (err: Error) => setFeedback({ type: "err", text: err.message }),
+    onError: (err: unknown) => setFeedback({ type: "err", text: getApiErrorMessage(err, "Không quét được Chat ID.") }),
   });
 
   const runReportMutation = useMutation({
@@ -165,7 +170,7 @@ export default function ZaloBotManagerPanel() {
       setActiveTab("approvals");
       await refreshAll();
     },
-    onError: (err: Error) => setFeedback({ type: "err", text: err.message }),
+    onError: (err: unknown) => setFeedback({ type: "err", text: getApiErrorMessage(err, "Không tạo được báo cáo.") }),
   });
 
   const approveMutation = useMutation({
@@ -174,7 +179,7 @@ export default function ZaloBotManagerPanel() {
       setFeedback({ type: "ok", text: data?.message || "Đã duyệt & thực thi đề xuất." });
       await refreshAll();
     },
-    onError: (err: Error) => setFeedback({ type: "err", text: err.message }),
+    onError: (err: unknown) => setFeedback({ type: "err", text: getApiErrorMessage(err, "Không duyệt được đề xuất.") }),
   });
 
   const rejectMutation = useMutation({
@@ -183,7 +188,7 @@ export default function ZaloBotManagerPanel() {
       setFeedback({ type: "ok", text: "Đã từ chối đề xuất." });
       await refreshAll();
     },
-    onError: (err: Error) => setFeedback({ type: "err", text: err.message }),
+    onError: (err: unknown) => setFeedback({ type: "err", text: getApiErrorMessage(err, "Không từ chối được đề xuất.") }),
   });
 
   const proposals = overviewQuery.data?.proposals || [];

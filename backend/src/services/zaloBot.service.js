@@ -181,8 +181,11 @@ class ZaloBotService {
     if (!token) {
       throw new Error("Chưa cấu hình ZALO_BOT_TOKEN.");
     }
+    if (/[\s/?#]/.test(token)) {
+      throw new Error("ZALO_BOT_TOKEN không hợp lệ.");
+    }
 
-    const res = await fetch(`${ZALO_BOT_API_BASE}/bot${encodeURIComponent(token)}/${method}`, {
+    const res = await fetch(`${ZALO_BOT_API_BASE}/bot${token}/${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body || {}),
